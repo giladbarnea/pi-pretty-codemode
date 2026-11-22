@@ -1,0 +1,344 @@
+{
+  "method": "Real SDK prompt and Code Mode execution; child rendering uses the SDK host's resolver, not a new installed extension",
+  "limitation": "ExtensionAPI and ToolRenderContext do not expose cross-tool renderer lookup in Pi 1.4.0",
+  "script": "// intent: Verify existing tool renderers work for nested calls\nconst original = await tools.read({ path: \"fixture.ts\" });\nawait tools.edit({ path: \"fixture.ts\", edits: [{ oldText: \"42\", newText: \"99\" }] });\nawait tools.write({ path: \"fixture.ts\", content: \"export const replacement = true;\\n\" });\nconst shell = await tools.bash({ command: \"printf '{\\\"ok\\\":true}'\" });\ntext({ originalLines: original.trim().split(\"\\n\").length, exitCode: shell.exit_code });\n",
+  "starts": [
+    {
+      "type": "tool_execution_start",
+      "toolCallId": "tool:1793568967394:9hbbs2k00pr",
+      "toolName": "codemode",
+      "args": {
+        "code": "// intent: Verify existing tool renderers work for nested calls\nconst original = await tools.read({ path: \"fixture.ts\" });\nawait tools.edit({ path: \"fixture.ts\", edits: [{ oldText: \"42\", newText: \"99\" }] });\nawait tools.write({ path: \"fixture.ts\", content: \"export const replacement = true;\\n\" });\nconst shell = await tools.bash({ command: \"printf '{\\\"ok\\\":true}'\" });\ntext({ originalLines: original.trim().split(\"\\n\").length, exitCode: shell.exit_code });\n"
+      }
+    },
+    {
+      "type": "tool_execution_start",
+      "toolCallId": "tool:1793568967394:9hbbs2k00pr/1",
+      "toolName": "read",
+      "args": {
+        "path": "fixture.ts"
+      },
+      "parentToolCallId": "tool:1793568967394:9hbbs2k00pr"
+    },
+    {
+      "type": "tool_execution_start",
+      "toolCallId": "tool:1793568967394:9hbbs2k00pr/2",
+      "toolName": "edit",
+      "args": {
+        "path": "fixture.ts",
+        "edits": [
+          {
+            "oldText": "42",
+            "newText": "99"
+          }
+        ]
+      },
+      "parentToolCallId": "tool:1793568967394:9hbbs2k00pr"
+    },
+    {
+      "type": "tool_execution_start",
+      "toolCallId": "tool:1793568967394:9hbbs2k00pr/3",
+      "toolName": "write",
+      "args": {
+        "path": "fixture.ts",
+        "content": "export const replacement = true;\n"
+      },
+      "parentToolCallId": "tool:1793568967394:9hbbs2k00pr"
+    },
+    {
+      "type": "tool_execution_start",
+      "toolCallId": "tool:1793568967394:9hbbs2k00pr/4",
+      "toolName": "bash",
+      "args": {
+        "command": "printf '{\"ok\":true}'"
+      },
+      "parentToolCallId": "tool:1793568967394:9hbbs2k00pr"
+    }
+  ],
+  "nested": [
+    {
+      "type": "tool_execution_end",
+      "toolCallId": "tool:1793568967394:9hbbs2k00pr/1",
+      "toolName": "read",
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "export const value = 42;\nexport const keep = true;\n"
+          }
+        ],
+        "details": {
+          "completeReads": [
+            {
+              "path": "/tmp/pi-codemode/codemode-reuse/fixture.ts",
+              "contentHash": "c8f02f8f8dbb7368086796b6400c6fe17f0bbb4da3f56424892760fa1a6d627f",
+              "blockIndex": 0,
+              "blockHash": "c8f02f8f8dbb7368086796b6400c6fe17f0bbb4da3f56424892760fa1a6d627f"
+            }
+          ],
+          "deduplicate": true
+        }
+      },
+      "isError": false,
+      "durationMs": 2,
+      "parentToolCallId": "tool:1793568967394:9hbbs2k00pr"
+    },
+    {
+      "type": "tool_execution_end",
+      "toolCallId": "tool:1793568967394:9hbbs2k00pr/2",
+      "toolName": "edit",
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Successfully replaced 1 block(s) in fixture.ts."
+          }
+        ],
+        "details": {
+          "diff": "-1 export const value = 42;\n+1 export const value = 99;\n 2 export const keep = true;",
+          "patch": "--- fixture.ts\n+++ fixture.ts\n@@ -1,2 +1,2 @@\n-export const value = 42;\n+export const value = 99;\n export const keep = true;\n",
+          "firstChangedLine": 1
+        }
+      },
+      "isError": false,
+      "durationMs": 2,
+      "parentToolCallId": "tool:1793568967394:9hbbs2k00pr"
+    },
+    {
+      "type": "tool_execution_end",
+      "toolCallId": "tool:1793568967394:9hbbs2k00pr/3",
+      "toolName": "write",
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Successfully wrote to fixture.ts"
+          }
+        ],
+        "details": {
+          "kendexDiff": {
+            "additions": 1,
+            "chars": 84,
+            "hunks": 1,
+            "lines": [
+              {
+                "content": "export const value = 99;",
+                "newNum": null,
+                "oldNum": 1,
+                "type": "del",
+                "hunk": 1
+              },
+              {
+                "content": "export const keep = true;",
+                "newNum": null,
+                "oldNum": 2,
+                "type": "del",
+                "hunk": 1
+              },
+              {
+                "content": "export const replacement = true;",
+                "newNum": 1,
+                "oldNum": null,
+                "type": "add",
+                "hunk": 1
+              }
+            ],
+            "removals": 2,
+            "path": "fixture.ts"
+          },
+          "kendexDiffWasNewFile": false
+        }
+      },
+      "isError": false,
+      "durationMs": 0,
+      "parentToolCallId": "tool:1793568967394:9hbbs2k00pr"
+    },
+    {
+      "type": "tool_execution_end",
+      "toolCallId": "tool:1793568967394:9hbbs2k00pr/4",
+      "toolName": "bash",
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"ok\":true}"
+          }
+        ],
+        "structuredContent": {
+          "output": "{\"ok\":true}",
+          "truncated": false,
+          "exit_code": 0,
+          "wall_time_seconds": 0
+        }
+      },
+      "isError": false,
+      "durationMs": 5,
+      "parentToolCallId": "tool:1793568967394:9hbbs2k00pr"
+    }
+  ],
+  "root": {
+    "role": "toolResult",
+    "toolCallId": "tool:1793568967394:9hbbs2k00pr",
+    "toolName": "codemode",
+    "content": [
+      {
+        "type": "text",
+        "text": "Script completed\nWall time 0.1 seconds\nOutput:\n"
+      },
+      {
+        "type": "text",
+        "text": "{\"originalLines\":2,\"exitCode\":0}"
+      }
+    ],
+    "details": {
+      "calls": [
+        {
+          "id": "tool:1793568967394:9hbbs2k00pr/1",
+          "name": "read",
+          "args": "{\"path\":\"fixture.ts\"}",
+          "status": "ok",
+          "durationMs": 3.8225419999999986
+        },
+        {
+          "id": "tool:1793568967394:9hbbs2k00pr/2",
+          "name": "edit",
+          "args": "{\"path\":\"fixture.ts\",\"edits\":[{\"oldText\":\"42\",\"newText\":\"99\"}]}",
+          "status": "ok",
+          "durationMs": 2.294834000000037
+        },
+        {
+          "id": "tool:1793568967394:9hbbs2k00pr/3",
+          "name": "write",
+          "args": "{\"path\":\"fixture.ts\",\"content\":\"export const replacement = true;\\n\"}",
+          "status": "ok",
+          "durationMs": 1.1138750000000073
+        },
+        {
+          "id": "tool:1793568967394:9hbbs2k00pr/4",
+          "name": "bash",
+          "args": "{\"command\":\"printf '{\\\"ok\\\":true}'\"}",
+          "status": "ok",
+          "durationMs": 5.590458000000012
+        }
+      ]
+    },
+    "isError": false,
+    "durationMs": 62,
+    "timestamp": 1793568967706,
+    "nestedCalls": {
+      "calls": [
+        {
+          "id": "tool:1793568967394:9hbbs2k00pr/1",
+          "name": "read",
+          "status": "ok",
+          "arguments": {
+            "path": "fixture.ts"
+          },
+          "durationMs": 3
+        },
+        {
+          "id": "tool:1793568967394:9hbbs2k00pr/2",
+          "name": "edit",
+          "status": "ok",
+          "arguments": {
+            "path": "fixture.ts",
+            "edits": [
+              {
+                "oldText": "42",
+                "newText": "99"
+              }
+            ]
+          },
+          "durationMs": 2
+        },
+        {
+          "id": "tool:1793568967394:9hbbs2k00pr/3",
+          "name": "write",
+          "status": "ok",
+          "arguments": {
+            "path": "fixture.ts",
+            "content": "export const replacement = true;\n"
+          },
+          "durationMs": 1
+        },
+        {
+          "id": "tool:1793568967394:9hbbs2k00pr/4",
+          "name": "bash",
+          "status": "ok",
+          "arguments": {
+            "command": "printf '{\"ok\":true}'"
+          },
+          "durationMs": 6
+        }
+      ],
+      "complete": true
+    }
+  },
+  "drawings": {
+    "read": [
+      "\u001b[38;2;118;129;134m───────────────────────────────────────────────────────────────────────────────────────────────────\u001b[39m",
+      "\u001b[38;2;167;152;215m● \u001b[39m\u001b[38;2;222;224;225mRead \u001b[39m\u001b]8;;file:///tmp/pi-codemode/codemode-reuse/fixture.ts\u001b\\\u001b[38;2;167;152;215mfixture.ts\u001b[39m\u001b]8;;\u001b\\\u001b[38;2;126;136;142m · \u001b[39m\u001b[38;2;104;183;141m2 lines\u001b[39m",
+      "\u001b[38;2;157;165;169m  │  \u001b[39m\u001b[38;2;126;136;142mexport const value = 42;\u001b[39m",
+      "\u001b[38;2;157;165;169m  │  \u001b[39m\u001b[38;2;126;136;142mexport const keep = true;\u001b[39m",
+      "\u001b[38;2;157;165;169m  │\u001b[39m\u001b[38;2;126;136;142m\u001b[39m",
+      "\u001b[38;2;118;129;134m───────────────────────────────────────────────────────────────────────────────────────────────────\u001b[39m"
+    ],
+    "edit": [
+      "\u001b[38;2;118;129;134m───────────────────────────────────────────────────────────────────────────────────────────────────\u001b[39m",
+      "\u001b[38;2;167;152;215m● \u001b[39m\u001b[38;2;222;224;225mEdit \u001b[39m\u001b]8;;file:///tmp/pi-codemode/codemode-reuse/fixture.ts\u001b\\\u001b[38;2;167;152;215mfixture.ts\u001b[39m\u001b]8;;\u001b\\\u001b[38;2;126;136;142m · preview · \u001b[39m\u001b[38;2;104;183;141m+1\u001b[39m \u001b[38;2;234;127;129m-1\u001b[39m \u001b[38;2;126;136;142m[\u001b[39m\u001b[38;2;104;183;141m───\u001b[39m\u001b[38;2;234;127;129m───\u001b[39m\u001b[38;2;126;136;142m]\u001b[39m\u001b[38;2;126;136;142m · 1 hunk\u001b[39m",
+      "\u001b[38;2;118;129;134m┌\u001b[39m\u001b[38;2;118;129;134m─────────────────────────────────────────────────────────────────────────────────────────────────\u001b[39m\u001b[38;2;118;129;134m┐\u001b[39m",
+      "\u001b[38;2;118;129;134m│\u001b[39m\u001b[48;2;91;40;42m \u001b[38;2;157;165;169m 1   \u001b[39m \u001b[38;2;234;127;129m-\u001b[39m \u001b[38;2;104;183;141m\u001b[48;2;91;40;42m42\u001b[49m\u001b[48;2;91;40;42m\u001b[38;2;104;183;141m\u001b[39m                                                                                      \u001b[49m\u001b[38;2;118;129;134m│\u001b[39m",
+      "\u001b[38;2;118;129;134m│\u001b[39m\u001b[48;2;37;65;49m \u001b[38;2;157;165;169m    1\u001b[39m \u001b[38;2;104;183;141m+\u001b[39m \u001b[38;2;104;183;141m\u001b[48;2;37;65;49m\u001b[48;2;37;65;49m99\u001b[49m\u001b[48;2;37;65;49m\u001b[38;2;104;183;141m\u001b[39m                                                                                      \u001b[49m\u001b[38;2;118;129;134m│\u001b[39m",
+      "\u001b[38;2;118;129;134m└\u001b[39m\u001b[38;2;118;129;134m─────────────────────────────────────────────────────────────────────────────────────────────────\u001b[39m\u001b[38;2;118;129;134m┘\u001b[39m",
+      "\u001b[38;2;167;152;215m● \u001b[39m\u001b[38;2;222;224;225mEdit \u001b[39m\u001b]8;;file:///tmp/pi-codemode/codemode-reuse/fixture.ts\u001b\\\u001b[38;2;167;152;215mfixture.ts\u001b[39m\u001b]8;;\u001b\\\u001b[38;2;126;136;142m · \u001b[39m\u001b[38;2;104;183;141m+1\u001b[39m \u001b[38;2;234;127;129m-1\u001b[39m \u001b[38;2;126;136;142m[\u001b[39m\u001b[38;2;104;183;141m───\u001b[39m\u001b[38;2;234;127;129m───\u001b[39m\u001b[38;2;126;136;142m]\u001b[39m\u001b[38;2;126;136;142m · 1 hunk\u001b[39m",
+      "\u001b[38;2;118;129;134m┌\u001b[39m\u001b[38;2;118;129;134m─────────────────────────────────────────────────────────────────────────────────────────────────\u001b[39m\u001b[38;2;118;129;134m┐\u001b[39m",
+      "\u001b[38;2;118;129;134m│\u001b[39m\u001b[48;2;91;40;42m \u001b[38;2;157;165;169m 1   \u001b[39m \u001b[38;2;234;127;129m-\u001b[39m \u001b[38;2;105;173;208m\u001b[48;2;91;40;42mexport\u001b[49m\u001b[48;2;91;40;42m\u001b[38;2;105;173;208m\u001b[39m\u001b[48;2;91;40;42m\u001b[38;2;234;127;129m \u001b[39m\u001b[49m\u001b[48;2;91;40;42m\u001b[38;2;105;173;208m\u001b[48;2;91;40;42mconst\u001b[49m\u001b[48;2;91;40;42m\u001b[38;2;105;173;208m\u001b[39m\u001b[48;2;91;40;42m\u001b[38;2;234;127;129m value = \u001b[39m\u001b[49m\u001b[48;2;91;40;42m\u001b[38;2;104;183;141m\u001b[48;2;33;59;73m42\u001b[49m\u001b[48;2;91;40;42m\u001b[38;2;104;183;141m\u001b[39m\u001b[48;2;91;40;42m\u001b[38;2;234;127;129m;\u001b[39m\u001b[49m\u001b[48;2;91;40;42m                                                                \u001b[49m\u001b[38;2;118;129;134m│\u001b[39m",
+      "\u001b[38;2;118;129;134m│\u001b[39m\u001b[48;2;37;65;49m \u001b[38;2;157;165;169m    1\u001b[39m \u001b[38;2;104;183;141m+\u001b[39m \u001b[38;2;105;173;208m\u001b[48;2;37;65;49m\u001b[48;2;37;65;49mexport\u001b[49m\u001b[48;2;37;65;49m\u001b[38;2;105;173;208m\u001b[39m\u001b[48;2;37;65;49m\u001b[48;2;37;65;49m\u001b[38;2;104;183;141m \u001b[39m\u001b[49m\u001b[48;2;37;65;49m\u001b[38;2;105;173;208m\u001b[48;2;37;65;49m\u001b[48;2;37;65;49mconst\u001b[49m\u001b[48;2;37;65;49m\u001b[38;2;105;173;208m\u001b[39m\u001b[48;2;37;65;49m\u001b[48;2;37;65;49m\u001b[38;2;104;183;141m value = \u001b[39m\u001b[49m\u001b[48;2;37;65;49m\u001b[38;2;104;183;141m\u001b[48;2;33;59;73m99\u001b[49m\u001b[48;2;37;65;49m\u001b[38;2;104;183;141m\u001b[39m\u001b[48;2;37;65;49m\u001b[48;2;37;65;49m\u001b[38;2;104;183;141m;\u001b[39m\u001b[49m\u001b[48;2;37;65;49m                                                                \u001b[49m\u001b[38;2;118;129;134m│\u001b[39m",
+      "\u001b[38;2;118;129;134m│\u001b[39m \u001b[38;2;157;165;169m 2  2\u001b[39m \u001b[38;2;157;165;169m \u001b[39m \u001b[38;2;105;173;208mexport\u001b[39m \u001b[38;2;105;173;208mconst\u001b[39m keep = \u001b[38;2;104;183;141mtrue\u001b[39m;                                                               \u001b[38;2;118;129;134m│\u001b[39m",
+      "\u001b[38;2;118;129;134m└\u001b[39m\u001b[38;2;118;129;134m─────────────────────────────────────────────────────────────────────────────────────────────────\u001b[39m\u001b[38;2;118;129;134m┘\u001b[39m"
+    ],
+    "write": [
+      "\u001b[38;2;118;129;134m───────────────────────────────────────────────────────────────────────────────────────────────────\u001b[39m",
+      "\u001b[38;2;167;152;215m● \u001b[39m\u001b[38;2;222;224;225mWrite \u001b[39m\u001b]8;;file:///tmp/pi-codemode/codemode-reuse/fixture.ts\u001b\\\u001b[38;2;167;152;215mfixture.ts\u001b[39m\u001b]8;;\u001b\\ \u001b[38;2;126;136;142m· 1 lines\u001b[39m\u001b[38;2;126;136;142m · \u001b[39m\u001b[38;2;104;183;141m+1\u001b[39m \u001b[38;2;234;127;129m-2\u001b[39m \u001b[38;2;126;136;142m[\u001b[39m\u001b[38;2;104;183;141m──\u001b[39m\u001b[38;2;234;127;129m────\u001b[39m\u001b[38;2;126;136;142m]\u001b[39m\u001b[38;2;126;136;142m · 1 hunk\u001b[39m",
+      "\u001b[38;2;118;129;134m┌\u001b[39m\u001b[38;2;118;129;134m─────────────────────────────────────────────────────────────────────────────────────────────────\u001b[39m\u001b[38;2;118;129;134m┐\u001b[39m",
+      "\u001b[38;2;118;129;134m│\u001b[39m\u001b[48;2;91;40;42m \u001b[38;2;157;165;169m 1   \u001b[39m \u001b[38;2;234;127;129m-\u001b[39m \u001b[38;2;105;173;208m\u001b[48;2;91;40;42mexport\u001b[49m\u001b[48;2;91;40;42m\u001b[38;2;105;173;208m\u001b[39m\u001b[48;2;91;40;42m\u001b[38;2;234;127;129m \u001b[39m\u001b[49m\u001b[48;2;91;40;42m\u001b[38;2;105;173;208m\u001b[48;2;91;40;42mconst\u001b[49m\u001b[48;2;91;40;42m\u001b[38;2;105;173;208m\u001b[39m\u001b[48;2;91;40;42m\u001b[38;2;234;127;129m \u001b[39m\u001b[49m\u001b[48;2;91;40;42m\u001b[48;2;33;59;73m\u001b[38;2;234;127;129mvalue\u001b[39m\u001b[49m\u001b[48;2;91;40;42m\u001b[48;2;91;40;42m\u001b[38;2;234;127;129m = \u001b[39m\u001b[49m\u001b[48;2;91;40;42m\u001b[38;2;104;183;141m\u001b[48;2;33;59;73m99\u001b[49m\u001b[48;2;91;40;42m\u001b[38;2;104;183;141m\u001b[39m\u001b[48;2;91;40;42m\u001b[38;2;234;127;129m;\u001b[39m\u001b[49m\u001b[48;2;91;40;42m                                                                \u001b[49m\u001b[38;2;118;129;134m│\u001b[39m",
+      "\u001b[38;2;118;129;134m│\u001b[39m\u001b[48;2;37;65;49m \u001b[38;2;157;165;169m    1\u001b[39m \u001b[38;2;104;183;141m+\u001b[39m \u001b[38;2;105;173;208m\u001b[48;2;37;65;49m\u001b[48;2;37;65;49mexport\u001b[49m\u001b[48;2;37;65;49m\u001b[38;2;105;173;208m\u001b[39m\u001b[48;2;37;65;49m\u001b[48;2;37;65;49m\u001b[38;2;104;183;141m \u001b[39m\u001b[49m\u001b[48;2;37;65;49m\u001b[38;2;105;173;208m\u001b[48;2;37;65;49m\u001b[48;2;37;65;49mconst\u001b[49m\u001b[48;2;37;65;49m\u001b[38;2;105;173;208m\u001b[39m\u001b[48;2;37;65;49m\u001b[48;2;37;65;49m\u001b[38;2;104;183;141m \u001b[39m\u001b[49m\u001b[48;2;37;65;49m\u001b[48;2;33;59;73m\u001b[38;2;104;183;141mreplacement\u001b[39m\u001b[49m\u001b[48;2;37;65;49m\u001b[48;2;37;65;49m\u001b[48;2;37;65;49m\u001b[38;2;104;183;141m = \u001b[39m\u001b[49m\u001b[48;2;37;65;49m\u001b[38;2;104;183;141m\u001b[48;2;33;59;73mtrue\u001b[49m\u001b[48;2;37;65;49m\u001b[38;2;104;183;141m\u001b[39m\u001b[48;2;37;65;49m\u001b[48;2;37;65;49m\u001b[38;2;104;183;141m;\u001b[39m\u001b[49m\u001b[48;2;37;65;49m                                                        \u001b[49m\u001b[38;2;118;129;134m│\u001b[39m",
+      "\u001b[38;2;118;129;134m│\u001b[39m\u001b[48;2;91;40;42m \u001b[38;2;157;165;169m 2   \u001b[39m \u001b[38;2;234;127;129m-\u001b[39m \u001b[38;2;105;173;208m\u001b[48;2;91;40;42mexport\u001b[49m\u001b[48;2;91;40;42m\u001b[38;2;105;173;208m\u001b[39m\u001b[48;2;91;40;42m\u001b[38;2;234;127;129m \u001b[39m\u001b[49m\u001b[48;2;91;40;42m\u001b[38;2;105;173;208m\u001b[48;2;91;40;42mconst\u001b[49m\u001b[48;2;91;40;42m\u001b[38;2;105;173;208m\u001b[39m\u001b[48;2;91;40;42m\u001b[38;2;234;127;129m keep = \u001b[39m\u001b[49m\u001b[48;2;91;40;42m\u001b[38;2;104;183;141m\u001b[48;2;91;40;42mtrue\u001b[49m\u001b[48;2;91;40;42m\u001b[38;2;104;183;141m\u001b[39m\u001b[48;2;91;40;42m\u001b[38;2;234;127;129m;\u001b[39m\u001b[49m\u001b[48;2;91;40;42m                                                               \u001b[49m\u001b[38;2;118;129;134m│\u001b[39m",
+      "\u001b[38;2;118;129;134m└\u001b[39m\u001b[38;2;118;129;134m─────────────────────────────────────────────────────────────────────────────────────────────────\u001b[39m\u001b[38;2;118;129;134m┘\u001b[39m"
+    ],
+    "bash": [
+      "\u001b[38;2;118;129;134m───────────────────────────────────────────────────────────────────────────────────────────────────\u001b[39m",
+      "\u001b[38;2;167;152;215m● \u001b[39mBash \u001b[38;2;205;154;34mprintf\u001b[39m \u001b[38;2;222;141;90m'{\"ok\":true}'\u001b[39m",
+      "",
+      "\u001b[38;2;118;129;134m┌─\u001b[39m \u001b[38;2;104;183;141m✓\u001b[39m\u001b[38;2;126;136;142m · \u001b[39m\u001b[38;2;157;165;169m0.0s\u001b[39m\u001b[38;2;126;136;142m · \u001b[39m\u001b[38;2;157;165;169m1 line\u001b[39m \u001b[38;2;118;129;134m─────────────────────────────────────────────────────────────────────────────┐\u001b[39m",
+      "\u001b[38;2;118;129;134m│\u001b[39m {\u001b[38;2;93;179;186m\"ok\"\u001b[39m:\u001b[38;2;104;183;141mtrue\u001b[39m}                                                                                    \u001b[0m \u001b[38;2;118;129;134m│\u001b[39m",
+      "\u001b[38;2;118;129;134m└─────────────────────────────────────────────────────────────────────────────────────────────────┘\u001b[39m"
+    ]
+  },
+  "collapsed": [
+    "\u001b[38;2;118;129;134m───────────────────────────────────────────────────────────────────────────────────────────────────\u001b[39m",
+    " \u001b[38;2;222;224;225mcodemode\u001b[39m \u001b[38;2;167;152;215mVerify existing tool renderers work for nested calls\u001b[39m\u001b[49m",
+    " \u001b[38;2;157;165;169m4 tool calls · 4 ok · took 0.1s\u001b[39m\u001b[49m",
+    "\u001b[38;2;118;129;134m───────────────────────────────────────────────────────────────────────────────────────────────────\u001b[39m"
+  ],
+  "expanded": [
+    "\u001b[38;2;118;129;134m───────────────────────────────────────────────────────────────────────────────────────────────────\u001b[39m",
+    " \u001b[38;2;222;224;225mcodemode\u001b[39m\u001b[49m",
+    " \u001b[38;2;157;165;169m// intent: Verify existing tool renderers work for nested calls\u001b[39m\u001b[49m",
+    " \u001b[38;2;105;173;208mconst\u001b[39m original = \u001b[38;2;105;173;208mawait\u001b[39m tools.read({ \u001b[38;2;93;179;186mpath\u001b[39m: \u001b[38;2;222;141;90m\"fixture.ts\"\u001b[39m });\u001b[49m",
+    " \u001b[38;2;105;173;208mawait\u001b[39m tools.edit({ \u001b[38;2;93;179;186mpath\u001b[39m: \u001b[38;2;222;141;90m\"fixture.ts\"\u001b[39m, \u001b[38;2;93;179;186medits\u001b[39m: [{ \u001b[38;2;93;179;186moldText\u001b[39m: \u001b[38;2;222;141;90m\"42\"\u001b[39m, \u001b[38;2;93;179;186mnewText\u001b[39m: \u001b[38;2;222;141;90m\"99\"\u001b[39m }] });\u001b[49m",
+    " \u001b[38;2;105;173;208mawait\u001b[39m tools.write({ \u001b[38;2;93;179;186mpath\u001b[39m: \u001b[38;2;222;141;90m\"fixture.ts\"\u001b[39m, \u001b[38;2;93;179;186mcontent\u001b[39m: \u001b[38;2;222;141;90m\"export const replacement = true;\\n\"\u001b[39m });\u001b[49m",
+    " \u001b[38;2;105;173;208mconst\u001b[39m shell = \u001b[38;2;105;173;208mawait\u001b[39m tools.bash({ \u001b[38;2;93;179;186mcommand\u001b[39m: \u001b[38;2;222;141;90m\"printf '{\\\"ok\\\":true}'\"\u001b[39m });\u001b[49m",
+    " text({ \u001b[38;2;93;179;186moriginalLines\u001b[39m: original.trim().split(\u001b[38;2;222;141;90m\"\\n\"\u001b[39m).length, \u001b[38;2;93;179;186mexitCode\u001b[39m: shell.exit_code });\u001b[49m",
+    "\u001b[49m",
+    " \u001b[38;2;104;183;141m✓\u001b[39m \u001b[38;2;222;224;225mread\u001b[39m \u001b[38;2;157;165;169m{\"path\":\"fixture.ts\"}\u001b[39m \u001b[38;2;126;136;142m4ms\u001b[39m\u001b[49m",
+    " \u001b[38;2;104;183;141m✓\u001b[39m \u001b[38;2;222;224;225medit\u001b[39m \u001b[38;2;157;165;169m{\"path\":\"fixture.ts\",\"edits\":[{\"oldText\":\"42\",\"newText\":\"99\"}]}\u001b[39m \u001b[38;2;126;136;142m2ms\u001b[39m\u001b[49m",
+    " \u001b[38;2;104;183;141m✓\u001b[39m \u001b[38;2;222;224;225mwrite\u001b[39m \u001b[38;2;157;165;169m{\"path\":\"fixture.ts\",\"content\":\"export const replacement = true;\\n\"}\u001b[39m \u001b[38;2;126;136;142m1ms\u001b[39m\u001b[49m",
+    " \u001b[38;2;104;183;141m✓\u001b[39m \u001b[38;2;222;224;225mbash\u001b[39m \u001b[38;2;157;165;169m{\"command\":\"printf '{\\\"ok\\\":true}'\"}\u001b[39m \u001b[38;2;126;136;142m6ms\u001b[39m\u001b[49m",
+    "\u001b[49m",
+    " \u001b[38;2;157;165;169m{\"originalLines\":2,\"exitCode\":0}\u001b[39m\u001b[49m",
+    "\u001b[49m",
+    " \u001b[38;2;157;165;169mTook 0.1s\u001b[39m\u001b[49m",
+    "\u001b[38;2;118;129;134m───────────────────────────────────────────────────────────────────────────────────────────────────\u001b[39m"
+  ]
+}
