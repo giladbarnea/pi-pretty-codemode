@@ -22,7 +22,19 @@ export class Lines implements Component {
  * @example displayText('\x1b[31mhello\x1b[0m\x07') // "hello"
  */
 export function displayText(text: string): string {
-  return stripVTControlCharacters(text).replace(/\r\n|\r/g, "\n").replace(/\t/g, "   ").replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "");
+  return expandTabs(sanitizedText(text));
+}
+
+/** Remove untrusted terminal instructions, keeping tabs.
+ * @example sanitizedText('\x1b[31m\tok\x07') // "\tok"
+ */
+export function sanitizedText(text: string): string {
+  return stripVTControlCharacters(text).replace(/\r\n|\r/g, "\n").replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "");
+}
+
+/** @example expandTabs('\tok') // "   ok" */
+export function expandTabs(text: string): string {
+  return text.replace(/\t/g, "   ");
 }
 
 /** Return text blocks without changing their contents.

@@ -2,11 +2,12 @@ import { highlightCode, type CodemodeToolDetails, type ToolRenderers } from "@ea
 import { Box, Text, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import type { CreateCodemodeRenderers } from "./contract.ts";
 import { renderChild } from "./renderers/children.ts";
+import { commandMemo, type CommandMemo } from "./renderers/bash.ts";
 import { intentFromCode } from "./intent.ts";
 import { box, displayText, Lines, styledOutput, textOutput } from "./renderers/layout.ts";
 
 const SCRIPT_HEADER = /^Script (completed|failed)\nWall time [\d.]+ seconds\nOutput:\n$/;
-type RenderState = { nativeResult?: ReturnType<NonNullable<ToolRenderers["renderResult"]>>; startedAt?: number };
+type RenderState = { nativeResult?: ReturnType<NonNullable<ToolRenderers["renderResult"]>>; startedAt?: number; commands?: CommandMemo["entries"] };
 
 /** Apply the public self-renderer padding contract to both root surfaces.
  * @example padded(component, 1) // One terminal column on each side.
@@ -17,7 +18,7 @@ function padded(component: Component, outputPad: number): Component {
   return container;
 }
 
-export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, original) => ({
+export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, original, highlightBash) => ({
   ...original,
   renderShell: "self",
   renderCall(args, theme, context) {
@@ -62,7 +63,8 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
       return padded(component, context.outputPad);
     }
     const calls = run?.calls ?? [];
-    const children = calls.map(call => renderChild(call, theme, options.expanded));
+    const commands = commandMemo((context.state as RenderState).commands ??= new Map(), theme, highlightBash);
+    const children = calls.map(call => renderChild(call, theme, options.expanded, commands));
     const [first, ...rest] = result.content;
     const content = first?.type === "text" && SCRIPT_HEADER.test(first.text) ? rest : result.content;
     const output = displayText(textOutput({ ...result, content }).replace(/\r/g, "")).trimEnd();

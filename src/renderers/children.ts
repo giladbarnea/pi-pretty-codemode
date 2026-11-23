@@ -1,7 +1,7 @@
 import { getLanguageFromPath, highlightCode, renderDiff, type Theme } from "@earendil-works/pi-coding-agent";
 import { wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import type { CapturedCall } from "../contract.ts";
-import { renderBash } from "./bash.ts";
+import { renderBash, type CommandMemo } from "./bash.ts";
 import { box, displayText, Lines, numberedRows, styledOutput, textOutput } from "./layout.ts";
 
 type MutationDetails = {
@@ -25,8 +25,8 @@ function mutationDiff(details: MutationDetails | undefined): string | undefined 
 /** Draw a child from its recorded arguments, status and actual result.
  * @example renderChild(recordedRead, theme, true) // No file reads or tool execution.
  */
-export function renderChild(call: CapturedCall, theme: Theme, expanded: boolean): Component {
-  if (call.toolName === "bash") return renderBash(call, theme, expanded);
+export function renderChild(call: CapturedCall, theme: Theme, expanded: boolean, commands: CommandMemo): Component {
+  if (call.toolName === "bash") return renderBash(call, theme, expanded, commands);
   const [icon, color] = STATUS[call.status];
   const path = displayText(typeof call.args.path === "string" ? call.args.path : "");
   const label = displayText(LABELS[call.toolName] ?? call.toolName);

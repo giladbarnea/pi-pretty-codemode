@@ -24,7 +24,7 @@ const { theme } = await import(new URL("modes/interactive/theme/theme.js", packa
 const script = `// intent: Inspect files and verify changes with parallel checks
 await Promise.allSettled([
   tools.read({path: "read-fixture.ts"}),
-  tools.bash({command: "printf '{\\\"ok\\\":'; sleep 0.1; printf 'true}'"})
+  tools.bash({command: "cat <<'PY'\\nimport json\\nPY\\nprintf '{\\\"ok\\\":'; sleep 0.1; printf 'true}'"})
 ]);
 await tools.edit({path: "mutation-fixture.ts", edits: [{oldText: "42", newText: "99"}]});
 await tools.write({path: "mutation-fixture.ts", content: "export const replacement = true;\\n"});
@@ -95,6 +95,7 @@ async function runIntegration(label: string, packages: string[], assertRendered:
     assert.match(plain, /value = 99/, "The nested edit must retain its actual diff");
     assertRendered({ expanded: plain });
     assert.match(plain, /"ok"\s*:\s*true/, "The nested Bash result must be visible even though the script did not print it");
+    assert.ok(expanded.some(row => row.includes(sdk.highlightCode("import json", "python")[0])), "The actual extension factory must pass its host highlighter to nested Bash");
     assert.match(plain, /SCRIPT_OUTPUT_ONLY/, "The actual script output remains independently accessible");
     assert.ok(frames.some(rows => stripVTControlCharacters(rows.join("\n")).includes("CAPTURED_BODY_ONLY")), "Live invalidation must display child output before the final manual render");
     component.setExpanded(false);

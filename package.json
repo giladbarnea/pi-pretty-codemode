@@ -16,13 +16,12 @@
     "typecheck": "tsc --project tsconfig.json",
     "check": "npm test && npm run typecheck"
   },
-  "dependencies": { "cli-highlight": "2.1.11" },
-  "peerDependencies": { "@earendil-works/pi-coding-agent": "1.4.* || 1.5.*", "@earendil-works/pi-tui": "1.4.* || 1.5.*" },
+  "dependencies": { "@giladbarnea/pi-pretty-bash": "1.0.14" },
+  "peerDependencies": { "@earendil-works/pi-coding-agent": "1.5.* || 1.6.*", "@earendil-works/pi-tui": "1.5.* || 1.6.*" },
   "devDependencies": {
-    "@earendil-works/pi-coding-agent": "1.4.0",
-    "@earendil-works/pi-tui": "1.4.0",
-    "@earendil-works/pi-ai": "1.4.0",
-    "@giladbarnea/pi-pretty-bash": "1.0.11",
+    "@earendil-works/pi-coding-agent": "1.5.2",
+    "@earendil-works/pi-tui": "1.5.2",
+    "@earendil-works/pi-ai": "1.5.2",
     "@vanillagreen/pi-tool-renderer": "2.0.13",
     "@types/node": "^24.0.0",
     "typescript": "^5.9.3"

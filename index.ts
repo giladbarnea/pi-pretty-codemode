@@ -1,11 +1,14 @@
-import type { ExtensionAPI, ToolRenderers } from "@earendil-works/pi-coding-agent";
+import { highlightCode, type ExtensionAPI, type ToolRenderers } from "@earendil-works/pi-coding-agent";
+import { createBashHighlighter } from "@giladbarnea/pi-pretty-bash/highlighting.js";
 import { installCapture } from "./src/capture.ts";
 import { createCodemodeRenderers } from "./src/render.ts";
 import { INTENT_GUIDELINE } from "./src/intent.ts";
 
 type RenderContext = Parameters<NonNullable<ToolRenderers["renderCall"]>>[2];
 
-export default function (pi: ExtensionAPI): void {
+export default async function (pi: ExtensionAPI): Promise<void> {
+  const highlighter = await createBashHighlighter(highlightCode);
+  pi.on("session_shutdown", highlighter.dispose);
   pi.on("before_agent_start", event => {
     (event.systemPromptOptions.toolGuidelines.codemode ??= []).push(INTENT_GUIDELINE);
   });
@@ -22,7 +25,7 @@ export default function (pi: ExtensionAPI): void {
   pi.registerToolRenderer((name, next) => {
     const original = next();
     if (name !== "codemode" || !original) return original;
-    const renderers = createCodemodeRenderers(rootToolCallId => store.get(rootToolCallId), original);
+    const renderers = createCodemodeRenderers(rootToolCallId => store.get(rootToolCallId), original, highlighter.highlight);
     return {
       ...renderers,
       renderCall(args, theme, context) {

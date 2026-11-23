@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { stripVTControlCharacters } from "node:util";
-import { initTheme, ToolExecutionComponent, type ToolRenderers } from "@earendil-works/pi-coding-agent";
+import { highlightCode, initTheme, ToolExecutionComponent, type Theme, type ToolRenderers } from "@earendil-works/pi-coding-agent";
+import { createBashHighlighter } from "@giladbarnea/pi-pretty-bash/highlighting.js";
 import { visibleWidth, type TUI } from "@earendil-works/pi-tui";
 import type { CapturedCall, CapturedRun } from "../src/contract.ts";
 import { createCodemodeRenderers } from "../src/render.ts";
@@ -10,6 +11,9 @@ import { createCodemodeRenderers } from "../src/render.ts";
 const packageRoot = new URL("./", import.meta.resolve("@earendil-works/pi-coding-agent"));
 const { codemodeRenderers } = await import(new URL("extensions/codemode/renderer.js", packageRoot).href);
 initTheme("dark", false);
+const { theme }: { theme: Theme } = await import(new URL("modes/interactive/theme/theme.js", packageRoot).href);
+const highlighter = await createBashHighlighter(highlightCode);
+after(highlighter.dispose);
 type Result = Parameters<NonNullable<ToolRenderers["renderResult"]>>[0];
 type Fixture = {
   script: string;
@@ -29,7 +33,7 @@ const calls: CapturedCall[] = fixture.nested.map(event => ({
 }));
 
 function view(run: CapturedRun | undefined | (() => CapturedRun | undefined), result = fixture.root, expanded = true): ToolExecutionComponent {
-  const renderers = createCodemodeRenderers(typeof run === "function" ? run : () => run, codemodeRenderers);
+  const renderers = createCodemodeRenderers(typeof run === "function" ? run : () => run, codemodeRenderers, highlighter.highlight);
   const component = new ToolExecutionComponent("codemode", result.toolCallId, { code: fixture.script.replace(/^\/\/ intent:.*\n/, "") }, { showImages: false }, renderers, { requestRender() {} } as TUI, "/tmp");
   component.setArgsComplete();
   component.updateResult(result);
@@ -62,6 +66,102 @@ test("the four captured tools retain file colors, rich Bash and real mutation di
   const sourceRow = rows.find(row => stripVTControlCharacters(row).includes("export const value = 42;") && !stripVTControlCharacters(row).trimStart().startsWith("-"))!;
   const colors = new Set(sourceRow.match(/\x1b\[38;[\d;]*m/g));
   assert.ok(colors.size >= 3, `read source must use multiple syntax colors, saw ${colors.size}`);
+});
+
+/** Render one finished nested Bash child and return its rows. */
+function bashRows(command: string, width = 100): string[] {
+  return view({ calls: [{ ...calls[3], args: { command } }], incomplete: false }).render(width);
+}
+
+/** Return the styled code of every numbered command row, without its gutter and box padding. */
+function codeCells(rows: string[]): string[] {
+  return rows.flatMap(row => {
+    const match = /│\x1b\[39m \x1b\[[0-9;]*m *\d+\x1b\[39m (.*?) *\x1b\[0m \x1b\[[0-9;]*m│/.exec(row);
+    return match ? [match[1]] : [];
+  });
+}
+
+test("nested Bash colors external commands and flags like direct Bash", () => {
+  const header = bashRows("git log --oneline -5 | head").find(row => stripVTControlCharacters(row).includes("git log"))!;
+  for (const [token, color] of [["git", "syntaxFunction"], ["head", "syntaxFunction"], ["--oneline", "syntaxType"]] as const) {
+    assert.ok(header.includes(theme.fg(color, token)), `${token} must use ${color}: ${JSON.stringify(header)}`);
+  }
+});
+
+test("nested Bash colors a labelled heredoc body in its language and an unlabelled one as a string", () => {
+  const python = bashRows("python3 - <<'PY'\nprint(1)\nPY").find(row => stripVTControlCharacters(row).includes("print(1)"))!;
+  assert.ok(python.includes(highlightCode("print(1)", "python")[0]), `The PY body must use Pi's Python colors: ${JSON.stringify(python)}`);
+  assert.equal(codeCells(bashRows("cat <<'EOF'\nx\nEOF"))[1], theme.fg("syntaxString", "x"), "An unlabelled heredoc body is a plain string");
+});
+
+test("nested Bash recognizes a tab-indented <<- terminator and shows tabs as three spaces", () => {
+  const rows = bashRows("cat <<-'PY'\n\tprint(1)\n\tPY\necho done");
+  const echo = rows.find(row => stripVTControlCharacters(row).includes("echo done"))!;
+  assert.ok(echo.includes(theme.fg("syntaxFunction", "echo")), `The command after the terminator must be Bash again: ${JSON.stringify(echo)}`);
+  const body = rows.find(row => stripVTControlCharacters(row).includes("print(1)"))!;
+  assert.ok(body.includes(highlightCode("print(1)", "python")[0]), `The <<- body must use Pi's Python colors: ${JSON.stringify(body)}`);
+  assert.match(stripVTControlCharacters(body), /│\s+2 {4}print\(1\)/, "A tab displays as three spaces");
+});
+
+test("a hostile 20,000-character nested command shows its complete source without coloring work", () => {
+  const command = Array.from({ length: 1000 }, (_, index) => `echo "$(cat <<'X'\t${index}`).join("\n").padEnd(20_000, "(").slice(0, 20_000);
+  let rows: string[] = [];
+  assert.doesNotThrow(() => { rows = bashRows(command); });
+  assert.equal(codeCells(rows).join("\n"), command.replace(/\t/g, "   "), "Visible source must equal the tab-expanded command, uncolored past the budget");
+});
+
+test("nested Bash renders each labelled heredoc prefix without changing captured data", () => {
+  const header = "cat <<-'PY'\n";
+  const body = '\timport json\n\tprint("hello")\n';
+  const command = header + body + "\tPY\nprintf after";
+  for (let length = 0; length <= command.length; length++) {
+    const prefix = command.slice(0, length);
+    const run: CapturedRun = { calls: [{ ...calls[3], args: { command: prefix }, status: "running" }], incomplete: false };
+    const before = structuredClone(run);
+    const rows = view(run).render(100);
+    assert.deepEqual(run, before, "Rendering must preserve captured arguments and results");
+    assert.ok(rows.every(row => visibleWidth(row) <= 100));
+    if (length < header.length + "\timport json".length) continue;
+    assert.ok(rows.some(row => row.includes(highlightCode("import json", "python")[0])), `Nested Bash lost Python colors at prefix ${length}`);
+  }
+  const final: CapturedRun = { calls: [{ ...calls[3], args: { command } }], incomplete: false };
+  assert.match(plain(view(final)), /2 {4}import json/, "The existing three-space tab expansion stays visible");
+  assert.match(plain(view(final)), /5 printf after/);
+});
+
+for (const [name, command] of Object.entries({
+  "substitution argument": "cat <<'PY' \"$(cat <<'JSON'\n{\"a\": 1}\nJSON\n)\"\nprint(1)\nPY\nprintf after",
+  "joined by &&": "cat <<'PY' && cat <<'JSON'\nprint(1)\nPY\n{\"b\": 2}\nJSON\nprintf after",
+  "joined by pipe": "cat <<'PY' | python3 - <<'JS'\nprint(1)\nPY\nconsole.log(1)\nJS\nprintf after",
+})) {
+  test(`nested Bash displays overlapping heredocs exactly once: ${name}`, () => {
+    for (let length = command.length; length > command.indexOf("\n"); length--) {
+      const prefix = command.slice(0, length);
+      const run: CapturedRun = { calls: [{ ...calls[3], args: { command: prefix } }], incomplete: false };
+      const rows = view(run).render(120).map(stripVTControlCharacters);
+      const numbered = rows.flatMap(row => {
+        const match = /│\s+\d+ (.*?)\s*│\s*$/.exec(row);
+        return match ? [match[1]] : [];
+      });
+      assert.deepEqual(numbered, prefix.split("\n").map(line => line.trimEnd()), `Displayed source differs at prefix ${length}:\n${rows.join("\n")}`);
+      assert.equal(run.calls[0].args.command, prefix, "Rendering must not change the captured command");
+    }
+  });
+}
+
+test("nested Bash preserves complete source and data when coloring is declined", () => {
+  const command = "cat <<'PY'\n" + "print(True)\n".repeat(400) + "PY\nprintf END";
+  const run: CapturedRun = { calls: [{ ...calls[3], args: { command } }], incomplete: false };
+  const before = structuredClone(run);
+  const rows = view(run).render(60);
+  const output = stripVTControlCharacters(rows.join("\n"));
+  const bodyRows = rows.filter(row => /│\s+\d+ print\(True\)/.test(stripVTControlCharacters(row)));
+  assert.equal(bodyRows.length, 400, "Every nested body line must remain inspectable");
+  assert.ok(bodyRows.every(row => row.includes("print(True)")), "Declined body text must not still invoke embedded syntax coloring");
+  assert.match(output, /402 PY/);
+  assert.match(output, /403 printf END/);
+  assert.ok(rows.every(row => visibleWidth(row) <= 60));
+  assert.deepEqual(run, before, "The rendering budget must not change captured tool data");
 });
 
 test("child status and fresh partial output do not depend on the script outcome", () => {

@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-11-02T20-00
+last_updated: 2026-11-22T17-00
 ---
 
 # Pretty Codemode
@@ -14,7 +14,7 @@ pi install https://github.com/giladbarnea/pi-pretty-codemode
 
 For development, install the local checkout instead. Enable one source, then run `/reload` in existing Pi sessions.
 
-Requires Node 24+ and supports Pi 1.4.x and 1.5.x. The package is distributed through GitHub, not npm.
+Requires Node 24+ and supports Pi 1.5.x and 1.6.x. The package is distributed through GitHub, not npm.
 
 ## One Code Mode display
 
@@ -35,7 +35,7 @@ Child results come from Pi's real nested execution events and IDs. Reads get sou
 
 Source-provided terminal formatting and control characters are removed for display; the renderer applies its own syntax and diff colors. This does not alter captured or programmatic data.
 
-This extension does not replace tool definitions, execution or model-visible results. Write diffs use details supplied by an installed mutation renderer, such as Kendex. Without those details, the actual write result remains visible. The Bash highlighter is provisional, not the quality target.
+This extension does not replace tool definitions, execution or model-visible results. Write diffs use details supplied by an installed mutation renderer, such as Kendex. Without those details, the actual write result remains visible. Nested Bash commands use pi-pretty-bash's shared tree-sitter highlighter with Pi theme colors, the same as direct Bash: quoted heredocs labelled with a language get that language's colors, and commands over its size budget stay plain and complete.
 
 ## Current limits
 

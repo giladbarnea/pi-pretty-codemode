@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { stripVTControlCharacters } from "node:util";
-import { initTheme, ToolExecutionComponent } from "@earendil-works/pi-coding-agent";
+import { highlightCode, initTheme, ToolExecutionComponent } from "@earendil-works/pi-coding-agent";
+import { createBashHighlighter } from "@giladbarnea/pi-pretty-bash/highlighting.js";
 import type { TUI } from "@earendil-works/pi-tui";
 import { createCodemodeRenderers } from "../src/render.ts";
 
 const packageRoot = new URL("./", import.meta.resolve("@earendil-works/pi-coding-agent"));
 const { codemodeRenderers } = await import(new URL("extensions/codemode/renderer.js", packageRoot).href);
 initTheme("dark", false);
+const highlighter = await createBashHighlighter(highlightCode);
+after(highlighter.dispose);
 const result = {
   content: [{ type: "text" as const, text: "SCRIPT_RESULT" }],
   details: { calls: [
@@ -18,7 +21,7 @@ const result = {
 };
 
 function component(code: string, complete = true): ToolExecutionComponent {
-  const renderers = createCodemodeRenderers(() => undefined, codemodeRenderers);
+  const renderers = createCodemodeRenderers(() => undefined, codemodeRenderers, highlighter.highlight);
   const view = new ToolExecutionComponent("codemode", "intent", { code }, { showImages: false }, renderers, { requestRender() {} } as TUI, "/tmp");
   if (complete) view.setArgsComplete();
   return view;
