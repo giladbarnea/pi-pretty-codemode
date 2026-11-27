@@ -24,7 +24,7 @@ type Session = { components: ToolExecutionComponent[]; frame: () => string[] };
 
 /** Mount finished Code Mode calls, each with one nested Bash child per shape, as a session shows them after Ctrl+O.
  * A null themeName keeps the current theme. */
-export async function mountSession(calls: number, { width = 120, expanded = true, themeName = "dark", commands = SHAPES }: { width?: number; expanded?: boolean; themeName?: string | null; commands?: ((index: number) => string)[] } = {}): Promise<Session> {
+export async function mountSession(calls: number, { width = 120, expanded = true, themeName = "dark", commands = SHAPES, code = "await tools.bash({command: 'x'});" }: { width?: number; expanded?: boolean; themeName?: string | null; commands?: ((index: number) => string)[]; code?: string } = {}): Promise<Session> {
   if (themeName) initTheme(themeName, false);
   const handlers = new Map<string, Handler[]>();
   let resolver: ((name: string, next: () => ToolRenderers) => ToolRenderers) | undefined;
@@ -46,7 +46,7 @@ export async function mountSession(calls: number, { width = 120, expanded = true
     }
     const result = { content: [{ type: "text" as const, text: "done" }], details: { calls: children.map(child => ({ id: child.id, name: "bash", args: "", status: "ok" })) }, isError: false };
     emit({ type: "tool_execution_end", toolCallId: root, toolName: "codemode", result, isError: false, durationMs: 1500 });
-    const component = new ToolExecutionComponent("codemode", root, { code: "await tools.bash({command: 'x'});" }, { showImages: false }, renderers, ui, process.cwd());
+    const component = new ToolExecutionComponent("codemode", root, { code }, { showImages: false }, renderers, ui, process.cwd());
     component.setArgsComplete();
     component.updateResult({ ...result, durationMs: 1500 }, false);
     component.setExpanded(expanded);

@@ -18,6 +18,27 @@ export class Lines implements Component {
   }
 }
 
+/** The last rows a renderer drew for one surface, kept in Pi's per-row renderer state. */
+export type RowMemo = { keys?: readonly unknown[]; width?: number; rows?: string[] };
+
+/** Reuse drawn rows across Pi's transcript invalidation while their keys and the width stay the same.
+ * Pi invalidates every past tool row on theme changes and full redraws; the keys must name everything the rows show.
+ * @example new KeptLines(state.rows ??= {}, [source, colors], width => [source]).render(80)
+ */
+export class KeptLines implements Component {
+  constructor(private memo: RowMemo, private keys: readonly unknown[], private draw: (width: number) => string[]) {}
+
+  invalidate(): void {}
+
+  render(width: number): string[] {
+    const memo = this.memo;
+    const same = memo.rows && memo.width === width && memo.keys!.length === this.keys.length && memo.keys!.every((key, index) => key === this.keys[index]);
+    if (same) return memo.rows!;
+    Object.assign(memo, { keys: this.keys, width, rows: this.draw(width) });
+    return memo.rows!;
+  }
+}
+
 /** Remove untrusted terminal instructions before applying renderer-owned styling.
  * @example displayText('\x1b[31mhello\x1b[0m\x07') // "hello"
  */

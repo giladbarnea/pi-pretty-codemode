@@ -1,8 +1,9 @@
-import { highlightCode, type ExtensionAPI, type ToolRenderers } from "@earendil-works/pi-coding-agent";
+import { highlightCode, type ExtensionAPI, type ExtensionContext, type ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { createBashHighlighter } from "@giladbarnea/pi-pretty-bash/highlighting.js";
 import { installCapture } from "./src/capture.ts";
 import { createCodemodeRenderers } from "./src/render.ts";
 import { INTENT_GUIDELINE } from "./src/intent.ts";
+import { codemodeCallIds, createPreviewWindow } from "./src/previews.ts";
 
 type RenderContext = Parameters<NonNullable<ToolRenderers["renderCall"]>>[2];
 
@@ -22,10 +23,18 @@ export default async function (pi: ExtensionAPI): Promise<void> {
   pi.on("session_start", clear);
   pi.on("session_tree", clear);
   pi.on("session_shutdown", clear);
+  const previews = createPreviewWindow();
+  const syncPreviews = (_event: unknown, context: ExtensionContext): void => previews.sync(codemodeCallIds(context.sessionManager.buildContextEntries()));
+  pi.on("session_start", syncPreviews);
+  pi.on("session_tree", syncPreviews);
+  pi.on("session_compact", syncPreviews);
+  pi.on("tool_execution_start", event => {
+    if (!event.parentToolCallId && event.toolName === "codemode") previews.add(event.toolCallId);
+  });
   pi.registerToolRenderer((name, next) => {
     const original = next();
     if (name !== "codemode" || !original) return original;
-    const renderers = createCodemodeRenderers(rootToolCallId => store.get(rootToolCallId), original, highlighter.highlight);
+    const renderers = createCodemodeRenderers(rootToolCallId => store.get(rootToolCallId), original, highlighter.highlight, previews);
     return {
       ...renderers,
       renderCall(args, theme, context) {

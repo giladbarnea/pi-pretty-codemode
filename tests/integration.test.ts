@@ -21,10 +21,11 @@ const { createFauxCore, fauxAssistantMessage, fauxToolCall } = await import("@ea
 const packageRoot = new URL("./", import.meta.resolve("@earendil-works/pi-coding-agent"));
 const { theme } = await import(new URL("modes/interactive/theme/theme.js", packageRoot).href);
 
+const command = "cat <<'PY'\nimport json\nPY\nprintf '{\\\"ok\\\":'; sleep 0.1; printf 'true}'";
 const script = `// intent: Inspect files and verify changes with parallel checks
 await Promise.allSettled([
   tools.read({path: "read-fixture.ts"}),
-  tools.bash({command: "cat <<'PY'\\nimport json\\nPY\\nprintf '{\\\"ok\\\":'; sleep 0.1; printf 'true}'"})
+  tools.bash({command:${JSON.stringify(command)}})
 ]);
 await tools.edit({path: "mutation-fixture.ts", edits: [{oldText: "42", newText: "99"}]});
 await tools.write({path: "mutation-fixture.ts", content: "export const replacement = true;\\n"});
@@ -38,12 +39,17 @@ async function runIntegration(label: string, packages: string[], assertRendered:
   writeFileSync(resolve(directory, "settings.json"), JSON.stringify({ kendex: { extensionManager: { config: { "@vanillagreen/pi-tool-renderer": { registerBatchTool: false, renderMutationTools: true, stackToolCalls: false } } } } }));
   const provider = createFauxCore({ api: "codemode-poc-test", provider: "codemode-poc-test", models: [{ id: "scripted", contextWindow: 200000, maxTokens: 2000 }] });
   let receivedPrompt = "";
+  let receivedContent: string | undefined;
   provider.setResponses([
     context => {
       receivedPrompt = JSON.stringify(context.messages);
       return fauxAssistantMessage([fauxToolCall("codemode", { code: script })], { stopReason: "toolUse" });
     },
-    fauxAssistantMessage("done"),
+    context => {
+      const result = context.messages.find(message => message.role === "toolResult" && message.toolName === "codemode");
+      if (result?.role === "toolResult") receivedContent = JSON.stringify(result.content);
+      return fauxAssistantMessage("done");
+    },
   ]);
   const registerProvider: ExtensionFactory = pi => pi.registerProvider("codemode-poc-test", {
     api: provider.api as never, baseUrl: "http://codemode-poc-test.invalid", apiKey: "unused", streamSimple: provider.streamSimple as never,
@@ -85,7 +91,8 @@ async function runIntegration(label: string, packages: string[], assertRendered:
     assert.equal(root.isError, false, "The script must complete without a fixture error");
     assert.match(receivedPrompt, /Start every codemode script with a \/\/ intent:/, "The single extension must supply the intent guideline");
     const modelText = root.content.filter(block => block.type === "text").map(block => block.text).join("\n");
-    assert.match(modelText, /SCRIPT_OUTPUT_ONLY/);
+    assert.match(modelText, /\{"printed":"SCRIPT_OUTPUT_ONLY"\}/);
+    assert.equal(receivedContent, JSON.stringify(root.content), "The next model turn must see the same unformatted result bytes");
     assert.doesNotMatch(modelText, /CAPTURED_BODY_ONLY/, "Capturing child output must not expose unprinted data to the model");
     const narrow = component.render(82).map(stripVTControlCharacters);
     assert.ok(!narrow.some(line => /^[┐┘│]$/.test(line.trim())), "The POC must not wrap a box border onto its own row at the real 82-column viewport");
@@ -101,7 +108,17 @@ async function runIntegration(label: string, packages: string[], assertRendered:
     component.setExpanded(false);
     const collapsed = component.render(100);
     assert.ok(collapsed.length < expanded.length, "Global collapse must reduce the POC view");
-    assert.equal(manager.getBranch().some(entry => entry.type === "custom" && entry.customType.includes("nested")), false, "The POC must not add a nested-result persistence feature");
+    const entries = manager.getBranch();
+    const saved = entries.flatMap(entry => entry.type === "message" ? [entry.message] : []);
+    const savedArgs = saved.flatMap(message => message.role === "assistant" ? message.content : [])
+      .find(block => block.type === "toolCall" && block.name === "codemode");
+    assert.ok(savedArgs?.type === "toolCall");
+    assert.equal(savedArgs.arguments.code, script, "The saved JavaScript must include the exact original Bash string");
+    const savedResult = saved.find(message => message.role === "toolResult" && message.toolName === "codemode");
+    assert.ok(savedResult?.role === "toolResult");
+    assert.equal(JSON.stringify(savedResult.content), receivedContent, "The saved result must match the bytes received by the next model turn");
+    assert.equal(savedResult.nestedCalls?.calls.find(call => call.name === "bash")?.arguments?.command, command, "Bash execution/capture must keep the original command bytes");
+    assert.equal(entries.some(entry => entry.type === "custom" && entry.customType.includes("nested")), false, "The POC must not add a nested-result persistence feature");
     writeFileSync(resolve(runtime, `integration-${label}.json`), JSON.stringify({ root, expanded, collapsed, frames: frames.length }, null, 2) + "\n");
   } finally {
     session.dispose();

@@ -5,6 +5,7 @@ import { highlightCode, initTheme, ToolExecutionComponent } from "@earendil-work
 import { createBashHighlighter } from "@giladbarnea/pi-pretty-bash/highlighting.js";
 import type { TUI } from "@earendil-works/pi-tui";
 import { createCodemodeRenderers } from "../src/render.ts";
+import { createPreviewWindow } from "../src/previews.ts";
 
 const packageRoot = new URL("./", import.meta.resolve("@earendil-works/pi-coding-agent"));
 const { codemodeRenderers } = await import(new URL("extensions/codemode/renderer.js", packageRoot).href);
@@ -21,7 +22,9 @@ const result = {
 };
 
 function component(code: string, complete = true): ToolExecutionComponent {
-  const renderers = createCodemodeRenderers(() => undefined, codemodeRenderers, highlighter.highlight);
+  const previews = createPreviewWindow();
+  previews.add("intent");
+  const renderers = createCodemodeRenderers(() => undefined, codemodeRenderers, highlighter.highlight, previews);
   const view = new ToolExecutionComponent("codemode", "intent", { code }, { showImages: false }, renderers, { requestRender() {} } as TUI, "/tmp");
   if (complete) view.setArgsComplete();
   return view;

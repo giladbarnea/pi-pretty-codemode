@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-11-22T17-00
+last_updated: 2026-11-27T19-45
 ---
 
 # Pretty Codemode
@@ -9,12 +9,12 @@ Intent summaries and syntax-highlighted nested tool results for Pi Code Mode.
 ## Install
 
 ```sh
-pi install https://github.com/giladbarnea/pi-pretty-codemode
+pi install npm:@giladbarnea/pi-pretty-codemode
 ```
 
 For development, install the local checkout instead. Enable one source, then run `/reload` in existing Pi sessions.
 
-Requires Node 24+ and supports Pi 1.5.x and 1.6.x. The package is distributed through GitHub, not npm.
+Requires Node 24+ and supports Pi 1.5.x and 1.6.x.
 
 ## One Code Mode display
 
@@ -43,6 +43,7 @@ This extension does not replace tool definitions, execution or model-visible res
 - Reload, session changes and tree navigation clear captures. Older calls use their original result view rather than invented child output.
 - Nested images show a placeholder. Images printed by the script remain Pi-owned.
 - Expansion applies to the Code Mode call, not independently to each child.
+- Expanded views format JavaScript only for the newest 256 live Code Mode calls; older calls, and saved calls after reload or resume, show the JavaScript as written. Formatting is display-only.
 
 The accepted prototype is now a first-class package. Visual hierarchy and repeated-input feedback remain to be addressed. Persistence, payload-byte budgets and additional interaction behavior are separate decisions.
 

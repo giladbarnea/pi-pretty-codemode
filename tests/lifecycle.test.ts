@@ -41,16 +41,17 @@ test("a displayed nested Bash child survives resize and invalidation after sessi
   assert.ok(before.some(row => row.includes("printf done")), "The child must be visible before shutdown");
   assert.ok(component.render(100).some(row => row.includes(highlightCode("print(1)", "python")[0])), "The extension factory must give nested Bash the shared highlighter");
 
+  const numbered = (rows: string[]): string[] => rows.flatMap(row => {
+    const match = /│\s+\d+ (.*?)\s*│\s*$/.exec(row);
+    return match ? [match[1]] : [];
+  });
+  assert.equal(numbered(before).length, 4, "The complete heredoc and following command must be visible");
   await runner.emit({ type: "session_shutdown", reason: "reload" });
 
   for (const width of [90, 100]) {
     let rows: string[] = [];
     assert.doesNotThrow(() => { rows = component.render(width); }, "A cached child must not use freed WebAssembly during resize");
-    const numbered = rows.map(stripVTControlCharacters).flatMap(row => {
-      const match = /│\s+\d+ (.*?)\s*│\s*$/.exec(row);
-      return match ? [match[1]] : [];
-    });
-    assert.deepEqual(numbered, command.split("\n"), "The old child must retain its complete command until the chat is rebuilt");
+    assert.deepEqual(numbered(rows.map(stripVTControlCharacters)), numbered(before), "The old child must retain the same command display until the chat is rebuilt");
   }
   await runner.emit({ type: "tool_execution_start", toolCallId: "late-root", toolName: "codemode", args: {} });
   await runner.emit({ type: "tool_execution_start", toolCallId: "late-child", parentToolCallId: "late-root", toolName: "bash", args: { command } });

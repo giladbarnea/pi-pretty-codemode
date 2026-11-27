@@ -1,5 +1,6 @@
 import type { AgentToolResult, ExtensionAPI, ToolRenderers } from "@earendil-works/pi-coding-agent";
 import type { BashHighlighter } from "@giladbarnea/pi-pretty-bash/highlighting.js";
+import type { PreviewWindow } from "./previews.ts";
 
 export type CapturedCall = {
   toolCallId: string;
@@ -30,4 +31,5 @@ export type CreateCodemodeRenderers = (
   getRun: CaptureStore["get"],
   original: ToolRenderers,
   highlightBash: BashHighlighter["highlight"],
+  previews: PreviewWindow,
 ) => ToolRenderers;

@@ -7,6 +7,7 @@ import { createBashHighlighter } from "@giladbarnea/pi-pretty-bash/highlighting.
 import { visibleWidth, type TUI } from "@earendil-works/pi-tui";
 import type { CapturedCall, CapturedRun } from "../src/contract.ts";
 import { createCodemodeRenderers } from "../src/render.ts";
+import { createPreviewWindow } from "../src/previews.ts";
 
 const packageRoot = new URL("./", import.meta.resolve("@earendil-works/pi-coding-agent"));
 const { codemodeRenderers } = await import(new URL("extensions/codemode/renderer.js", packageRoot).href);
@@ -33,7 +34,9 @@ const calls: CapturedCall[] = fixture.nested.map(event => ({
 }));
 
 function view(run: CapturedRun | undefined | (() => CapturedRun | undefined), result = fixture.root, expanded = true): ToolExecutionComponent {
-  const renderers = createCodemodeRenderers(typeof run === "function" ? run : () => run, codemodeRenderers, highlighter.highlight);
+  const previews = createPreviewWindow();
+  previews.add(result.toolCallId);
+  const renderers = createCodemodeRenderers(typeof run === "function" ? run : () => run, codemodeRenderers, highlighter.highlight, previews);
   const component = new ToolExecutionComponent("codemode", result.toolCallId, { code: fixture.script.replace(/^\/\/ intent:.*\n/, "") }, { showImages: false }, renderers, { requestRender() {} } as TUI, "/tmp");
   component.setArgsComplete();
   component.updateResult(result);
@@ -50,7 +53,7 @@ test("real nested read output is distinct from the script-produced summary", () 
   const output = plain(component);
   assert.match(output, /Nested tools/, "the child section must identify actual tool results");
   assert.match(output, /export const value = 42;/, "the captured pre-edit file contents must be displayed");
-  assert.match(output, /Script output[\s\S]*"originalLines":2,"exitCode":0/, "the derived script summary must remain separate");
+  assert.match(output, /Script output[\s\S]*"originalLines": 2,[\s\S]*"exitCode": 0/, "the derived script summary must remain separate");
   assert.ok(output.indexOf("export const value = 42;") < output.indexOf("Script output"), "the captured read must not be presented as a printed script item");
 });
 
@@ -80,6 +83,21 @@ function codeCells(rows: string[]): string[] {
     return match ? [match[1]] : [];
   });
 }
+
+test("completed expanded Bash previews split statements but not quoted jq separators", () => {
+  const command = `printf 'one'; jq -r '.[] | join(";")' input.json; printf 'two'`;
+  const run = { calls: [{ ...calls[3], args: { command } }], incomplete: false };
+  const original = JSON.stringify(run);
+  const component = view(run, fixture.root, false);
+  const collapsed = component.render(120);
+  assert.match(collapsed.map(stripVTControlCharacters).join("\n"), /printf 'one'; jq/);
+  component.setExpanded(true);
+  const output = plain(component, 120);
+  assert.match(output, /Bash preview[\s\S]*1 printf 'one'[^\n]*\n[^\n]*2 jq -r '\.\[\] \| join\(";"\)' input\.json[^\n]*\n[^\n]*3 printf 'two'/);
+  assert.equal(JSON.stringify(run), original, "preview must preserve the captured Bash argument and result bytes");
+  component.setExpanded(false);
+  assert.deepEqual(component.render(120), collapsed);
+});
 
 test("nested Bash colors external commands and flags like direct Bash", () => {
   const header = bashRows("git log --oneline -5 | head").find(row => stripVTControlCharacters(row).includes("git log"))!;
@@ -137,7 +155,7 @@ for (const [name, command] of Object.entries({
   test(`nested Bash displays overlapping heredocs exactly once: ${name}`, () => {
     for (let length = command.length; length > command.indexOf("\n"); length--) {
       const prefix = command.slice(0, length);
-      const run: CapturedRun = { calls: [{ ...calls[3], args: { command: prefix } }], incomplete: false };
+      const run: CapturedRun = { calls: [{ ...calls[3], args: { command: prefix }, status: "running" }], incomplete: false };
       const rows = view(run).render(120).map(stripVTControlCharacters);
       const numbered = rows.flatMap(row => {
         const match = /│\s+\d+ (.*?)\s*│\s*$/.exec(row);
@@ -257,12 +275,88 @@ test("rendered rows fit narrow widths and expansion restores complete child cont
   }
 });
 
+test("completed expanded JavaScript is labeled as a preview but not written back to args", () => {
+  const code = 'const answer={value:42};text(answer);';
+  const args = Object.freeze({ code });
+  const component = view({ calls: [], incomplete: false }, fixture.root, false);
+  component.updateArgs(args);
+  const collapsed = component.render(100);
+  assert.match(collapsed.map(stripVTControlCharacters).join("\n"), /const answer=\{value:42\};text\(answer\);/);
+  component.setExpanded(true);
+  const rendered = plain(component);
+  assert.match(rendered, /JavaScript preview[\s\S]*const answer = \{ value: 42 \};[^\n]*\n[^\n]*text\(answer\);/);
+  assert.deepEqual(args, { code });
+  component.setExpanded(false);
+  assert.deepEqual(component.render(100), collapsed);
+});
+
+test("expanded Script output indents complete JSON without changing any token", () => {
+  const raw = '{"id":9007199254740993,"id":-0,"escaped":"a\\u007Cb","nested":[{},[1e+03]]}';
+  const result = { ...fixture.root, content: [{ type: "text" as const, text: raw }] };
+  const run = { calls: [], incomplete: false };
+  const snapshot = JSON.stringify(result);
+  const component = view(run, result, false);
+  const collapsed = component.render(100);
+  assert.ok(collapsed.map(stripVTControlCharacters).some(row => row.includes(raw)), "collapse must retain the compact serialized text");
+  component.setExpanded(true);
+  const rendered = plain(component).split("Script output")[1];
+  const cells = rendered.split("\n").flatMap(row => /│ (.*?) *│/.exec(row)?.slice(1) ?? []);
+  assert.equal(cells.join("\n"), '{\n  "id": 9007199254740993,\n  "id": -0,\n  "escaped": "a\\u007Cb",\n  "nested": [\n    {},\n    [\n      1e+03\n    ]\n  ]\n}');
+  assert.equal(JSON.stringify(result), snapshot, "model-facing result must stay byte-identical");
+  component.setExpanded(false);
+  assert.deepEqual(component.render(100), collapsed, "expanding must not alter the collapsed view");
+});
+
+test("pending, failed and unsupported inputs retain their ordinary expanded displays", () => {
+  const raw = '{"not":"formatted","id":1}';
+  const command = "echo one; echo two";
+  const code = "const answer={value:42};text(answer);";
+  const result = { ...fixture.root, content: [{ type: "text" as const, text: raw }] };
+  const run = { calls: [{ ...calls[3], args: { command } }], incomplete: false };
+  for (const [isPartial, isError] of [[true, false], [false, true]]) {
+    const initial = { ...result, isError };
+    const component = view(run, initial);
+    component.updateArgs({ code });
+    component.updateResult(initial, isPartial);
+    const rows = plain(component);
+    assert.doesNotMatch(rows, /JavaScript preview|Bash preview/);
+    for (const text of [raw, command, code]) assert.ok(rows.includes(text), `expected original ${text}`);
+  }
+
+  const broken = 'text({answer:';
+  const shell = 'printf "%s';
+  const invalidJson = '{"not":"formatted",';
+  const malformed = view({ ...run, calls: [{ ...calls[3], args: { command: shell } }] }, {
+    ...result, content: [{ type: "text", text: invalidJson }],
+  });
+  malformed.updateArgs({ code: broken });
+  const rows = plain(malformed);
+  assert.doesNotMatch(rows, /JavaScript preview|Bash preview/);
+  for (const text of [broken, shell, invalidJson]) assert.ok(rows.includes(text), `expected malformed source ${text}`);
+});
+
+test("expanded Script output retains untrusted, oversized, deeply nested and incomplete content", () => {
+  for (const text of [
+    '\x1b[31m{"not":"formatted","id":1}',
+    '{"not":"formatted","oversized":"' + "x".repeat(16 * 1024) + '"}',
+    '{"not":"formatted","deep":' + "[".repeat(33) + "0" + "]".repeat(33) + "}",
+    '==> text 1/3 <==\n{"not":"formatted","id":1}\n==> text 2/3 <==\nhello',
+    'plain log line\n{"not":"formatted","id":1}',
+  ]) {
+    const result = { ...fixture.root, content: [{ type: "text" as const, text }] };
+    assert.match(plain(view({ calls: [], incomplete: false }, result)), /"not":"formatted"/);
+  }
+  const result = { ...fixture.root, content: [{ type: "text" as const, text: '{"not":"formatted","id":1}' }],
+    details: { calls: [], fullOutputPath: "/tmp/full-output.txt" } };
+  assert.match(plain(view({ calls: [], incomplete: false }, result)), /"not":"formatted"/);
+});
+
 test("script JSON remains un-attributed even when it resembles a file result", () => {
   const result = { ...fixture.root, content: [{ type: "text" as const, text: '{"path":"fixture.ts","content":"invented"}' }] };
   const output = plain(view({ calls: [calls[0]], incomplete: false }, result));
   const [children, scriptOutput] = output.split("Script output");
   assert.doesNotMatch(children, /invented/, "printed metadata must not redirect an actual child result");
-  assert.match(scriptOutput, /"content":"invented"/);
+  assert.match(scriptOutput, /"content": "invented"/);
 });
 
 test("collapsed truncated script output keeps the complete-output path visible", () => {
@@ -275,7 +369,7 @@ test("numbered JSON script items receive syntax colors without tool attribution"
   const output = '==> text 1/2 <==\n{"ready":true,"count":2}\n==> text 2/2 <==\nhello';
   const result = { ...fixture.root, content: [{ type: "text" as const, text: output }] };
   const rows = view({ calls: [], incomplete: false }, result).render(100);
-  const json = rows.find(row => stripVTControlCharacters(row).includes('{"ready":true,"count":2}'))!;
+  const json = rows.find(row => stripVTControlCharacters(row).includes('"ready": true'))!;
   assert.ok(new Set(json.match(/\x1b\[38;[\d;]*m/g)).size >= 3, "JSON item keys and values must have syntax colors");
   assert.match(stripVTControlCharacters(rows.join("\n")), /Script output[\s\S]*==> text 1\/2 <==[\s\S]*==> text 2\/2 <==[\s\S]*hello/);
 });
@@ -296,7 +390,7 @@ test("self-rendered source and results reserve the configured output padding", (
       assert.ok(rows.every(row => row.startsWith(" ".repeat(padding))), `source or result ignored left padding ${padding}`);
       assert.ok(rows.every(row => visibleWidth(row.trimEnd()) <= 82 - padding), `source or result consumed right padding ${padding}`);
       assert.ok(rows.some(row => row.includes("Code Mode")), "source must remain present");
-      assert.ok(rows.some(row => row.includes('"originalLines":2,"exitCode":0')), "result must remain present");
+      assert.ok(rows.some(row => row.includes('"originalLines"')), "result must remain present");
     }
   }
 });
