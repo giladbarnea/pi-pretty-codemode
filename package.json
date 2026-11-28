@@ -4,6 +4,7 @@
   "description": "Intent summaries and syntax-highlighted nested tool results for Pi Code Mode.",
   "type": "module",
   "license": "MIT",
+  "keywords": ["pi-package"],
   "repository": { "type": "git", "url": "git+https://github.com/giladbarnea/pi-pretty-codemode.git" },
   "homepage": "https://github.com/giladbarnea/pi-pretty-codemode#readme",
   "bugs": { "url": "https://github.com/giladbarnea/pi-pretty-codemode/issues" },
