@@ -65,7 +65,7 @@ export const installCapture: InstallCapture = (pi, invalidate) => {
     const run = runs.get(root)!;
     if (event.toolCallId === root) {
       const details = event.result.details as CodemodeToolDetails | undefined;
-      const statuses = new Map(details?.calls.map(call => [call.id, call.status]));
+      const statuses = new Map(details?.calls?.map(call => [call.id, call.status]));
       for (const call of run.calls) {
         call.status = statuses.get(call.toolCallId) ?? (call.status === "running" ? "cancelled" : call.status);
       }

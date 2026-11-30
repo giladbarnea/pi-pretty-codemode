@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-11-27T19-45
+last_updated: 2026-11-30T14-38
 ---
 
 # Pretty Codemode
@@ -40,10 +40,10 @@ This extension does not replace tool definitions, execution or model-visible res
 ## Current limits
 
 - Captures live in memory for the latest 32 Code Mode runs, up to 256 child calls per run. These limits count records, not payload bytes.
-- Reload, session changes and tree navigation clear captures. Older calls use their original result view rather than invented child output.
+- Reload, session changes and tree navigation clear live captures. Expanded history still shows the formatted Script output box and Pi's saved nested-call summaries. Pi does not save nested tool output, so that output is only available from live captures.
 - Nested images show a placeholder. Images printed by the script remain Pi-owned.
 - Expansion applies to the Code Mode call, not independently to each child.
-- Expanded views format JavaScript only for the newest 256 live Code Mode calls; older calls, and saved calls after reload or resume, show the JavaScript as written. Formatting is display-only.
+- Expanded views format JavaScript only for the newest 256 Code Mode calls, including saved calls. Older calls show the JavaScript as written. Formatting is display-only.
 
 The accepted prototype is now a first-class package. Visual hierarchy and repeated-input feedback remain to be addressed. Persistence, payload-byte budgets and additional interaction behavior are separate decisions.
 
@@ -55,6 +55,8 @@ npm run check
 ```
 
 Tests require Bun. Unit/rendering fixtures are self-contained. The suite exercises actual SDK execution, structured child results, partial output, cancellation, expansion, padding and intent comments.
+
+To test reload and resume in real Pi, run `uv run -p python3 tests/saved-history.py regular` and repeat with `fullscreen`. This uses a private tmux server and an offline fixture provider.
 
 - `index.ts`: registers the guideline, capture invalidation and Code Mode renderer.
 - `src/capture.ts`: observes nested execution events.

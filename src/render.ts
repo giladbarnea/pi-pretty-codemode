@@ -1,5 +1,5 @@
 import { highlightCode, type CodemodeToolDetails, type ToolRenderers } from "@earendil-works/pi-coding-agent";
-import { Box, Text, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
+import { Box, getCapabilities, Text, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import type { CreateCodemodeRenderers } from "./contract.ts";
 import { renderChild } from "./renderers/children.ts";
 import { commandMemo, displayColors, type CommandMemo } from "./renderers/bash.ts";
@@ -9,11 +9,13 @@ import { javascriptPreview } from "./renderers/code-preview.ts";
 import { jsonPreview, memoizedPreview } from "./renderers/preview.ts";
 
 const SCRIPT_HEADER = /^Script (completed|failed)\nWall time [\d.]+ seconds\nOutput:\n$/;
+const SAVED_RESULT_COLORS = ["toolOutput", "dim", "success", "warning", "error"] as const;
 type RenderState = {
   nativeResult?: ReturnType<NonNullable<ToolRenderers["renderResult"]>>;
   startedAt?: number;
   commands?: CommandMemo["entries"];
   scriptOutput?: typeof jsonPreview;
+  savedResultRows?: RowMemo;
   javascript?: typeof javascriptPreview;
   javascriptRows?: RowMemo;
   javascriptColors?: { source: string; colors: string; lines: readonly string[] };
@@ -47,8 +49,8 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
     if (!context.expanded && intent) {
       return padded(new Text(`${theme.fg("toolTitle", theme.bold("Code Mode"))} ${theme.fg("accent", intent)}`, 0, 0), context.outputPad);
     }
-    // Asked last, so only a row that shows a preview is kept for a redraw when its call leaves the newest 256.
-    const formatted = typeof source === "string" && context.expanded && context.argsComplete && !context.isPartial && !context.isError
+    // A saved result has complete arguments even though Pi only sets argsComplete on live rows.
+    const formatted = typeof source === "string" && context.expanded && !context.isPartial && !context.isError
       && previews.includes(context.toolCallId, state, context.invalidate)
       ? (state.javascript ??= memoizedPreview(displayedJavascript))(source)
       : code;
@@ -74,14 +76,15 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
   },
   renderResult(result, options, theme, context) {
     const run = getRun(context.toolCallId);
+    const details = result.details as CodemodeToolDetails | undefined;
+    const state = context.state as RenderState;
     const source = (context.args as { code?: unknown } | undefined)?.code;
     const intent = intentFromCode(typeof source === "string" ? source : "", context.argsComplete);
     if (!options.expanded && !context.isError && intent) {
-      const details = result.details as CodemodeToolDetails | undefined;
       const calls = details?.calls ?? run?.calls ?? [];
       const counts = new Map<string, number>();
       for (const call of calls) counts.set(call.status, (counts.get(call.status) ?? 0) + 1);
-      const startedAt = (context.state as RenderState).startedAt;
+      const startedAt = state.startedAt;
       const timing = options.isPartial
         ? startedAt === undefined ? "running" : `running ${Math.round((Date.now() - startedAt) / 1000)}s`
         : context.durationMs === undefined ? "done" : `took ${(context.durationMs / 1000).toFixed(1)}s`;
@@ -89,38 +92,44 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
       const text = details?.fullOutputPath ? `${summary}\nFull output: ${details.fullOutputPath}` : summary;
       return padded(new Text(theme.fg("muted", displayText(text)), 0, 0), context.outputPad);
     }
-    if (!run && original.renderResult) {
-      const state = context.state as RenderState;
-      state.commands = undefined;
-      state.scriptOutput = undefined;
+    if (!run) state.commands = undefined;
+    if (!run && (!options.expanded || options.isPartial) && original.renderResult) {
       const component = original.renderResult(result, options, theme, { ...context, lastComponent: state.nativeResult });
       state.nativeResult = component;
       return padded(component, context.outputPad);
     }
-    const calls = run?.calls ?? [];
     const completed = options.expanded && !options.isPartial && !context.isError;
-    const state = context.state as RenderState;
-    const commands = commandMemo(state.commands ??= new Map(), theme, highlightBash, completed);
-    const children = calls.map(call => renderChild(call, theme, options.expanded, commands));
-    const [first, ...rest] = result.content;
-    const content = first?.type === "text" && SCRIPT_HEADER.test(first.text) ? rest : result.content;
-    const sourceOutput = textOutput({ ...result, content });
-    const output = displayText(sourceOutput.replace(/\r/g, "")).trimEnd();
-    const fullOutputPath = (result.details as CodemodeToolDetails | undefined)?.fullOutputPath;
-    const preview = completed && !fullOutputPath
-      ? (state.scriptOutput ??= memoizedPreview(jsonPreview))(sourceOutput)
-      : undefined;
-    const styled = preview
-      ? preview.map((part, index) => {
-        const text = displayText(part.text.replace(/\r/g, ""));
-        return part.json ? highlightCode(text, "json").join("\n") : styledOutput(index === preview.length - 1 ? text.trimEnd() : text, theme);
-      }).join("\n")
-      : styledOutput(output, theme, context.isError);
-    const failures = calls.filter(call => call.status === "error").length;
-    const summary = `${calls.length} call${calls.length === 1 ? "" : "s"}${failures ? ` · ${failures} failed` : ""}`;
-    return padded(new Lines(width => {
+    const fullOutputPath = details?.fullOutputPath;
+    const draw = new Lines(width => {
+      const calls = run?.calls ?? details?.calls ?? [];
+      const failures = calls.filter(call => call.status === "error").length;
+      const summary = `${calls.length} call${calls.length === 1 ? "" : "s"}${failures ? ` · ${failures} failed` : ""}`;
       const rows: string[] = ["", theme.fg("muted", theme.bold(`Nested tools · ${summary}`))];
-      for (const child of children) rows.push("", ...child.render(width));
+      if (run) {
+        const commands = commandMemo(state.commands ??= new Map(), theme, highlightBash, completed);
+        for (const call of run.calls) rows.push("", ...renderChild(call, theme, options.expanded, commands).render(width));
+      } else {
+        // Reuse Pi's saved summaries and image indicators, but not its script output or timer.
+        const savedCalls = (details?.calls ?? []).map(call => ({
+          ...call, name: displayText(call.name), args: displayText(call.args), error: call.error && displayText(call.error),
+        }));
+        const summaries = original.renderResult?.({ content: result.content.filter(block => block.type === "image"), details: { calls: savedCalls } },
+          options, theme, { ...context, durationMs: undefined, state: {}, lastComponent: undefined });
+        if (summaries) rows.push(...summaries.render(width));
+      }
+      const [first, ...rest] = result.content;
+      const content = first?.type === "text" && SCRIPT_HEADER.test(first.text) ? rest : result.content;
+      const sourceOutput = textOutput({ ...result, content });
+      const output = displayText(sourceOutput.replace(/\r/g, "")).trimEnd();
+      const preview = completed && !fullOutputPath
+        ? (state.scriptOutput ??= memoizedPreview(jsonPreview))(sourceOutput)
+        : undefined;
+      const styled = preview
+        ? preview.map((part, index) => {
+          const text = displayText(part.text.replace(/\r/g, ""));
+          return part.json ? highlightCode(text, "json").join("\n") : styledOutput(index === preview.length - 1 ? text.trimEnd() : text, theme);
+        }).join("\n")
+        : styledOutput(output, theme, context.isError);
       if (run?.incomplete) rows.push(...wrapTextWithAnsi(theme.fg("warning", "Nested call capture is incomplete or truncated"), width));
       rows.push("", theme.fg("muted", theme.bold("Script output")));
       const innerWidth = Math.max(1, width - 4);
@@ -132,6 +141,10 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
       if (fullOutputPath) rows.push(...wrapTextWithAnsi(theme.fg("muted", `Full output: ${displayText(fullOutputPath)}`), width));
       if (context.durationMs !== undefined) rows.push(theme.fg("muted", `Took ${(context.durationMs / 1000).toFixed(1)}s`));
       return rows;
-    }), context.outputPad);
+    });
+    if (run) return padded(draw, context.outputPad);
+    const colors = displayColors(theme) + SAVED_RESULT_COLORS.map(color => theme.fg(color, "")).join("");
+    const keys = [result.content, details, colors, options.expanded, options.isPartial, context.isError, context.durationMs, context.showImages, getCapabilities().images];
+    return padded(new KeptLines(state.savedResultRows ??= {}, keys, width => draw.render(width)), context.outputPad);
   },
 });
