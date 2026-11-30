@@ -395,8 +395,26 @@ test("self-rendered source and results reserve the configured output padding", (
   }
 });
 
-test("missing in-memory capture retains the original Code Mode result view", () => {
-  const output = plain(view(undefined));
-  assert.match(output, /"originalLines":2,"exitCode":0/);
-  assert.doesNotMatch(output, /export const value = 42;/, "old child results must not be invented from the current filesystem");
+test("the saved script output with no nested calls looks exactly like the live output", () => {
+  const result = { ...fixture.root, details: { calls: [] } };
+  assert.deepEqual(view(undefined, result).render(100), view({ calls: [], incomplete: false }, result).render(100));
+});
+
+test("missing capture keeps saved nested summaries, not unsaved child output", () => {
+  const result = {
+    ...fixture.root,
+    details: { calls: [
+      { id: "1", name: "read", args: '{"path":"fixture.ts"}', durationMs: 4, status: "ok" },
+      { id: "2", name: "bash", args: '{"command":"printf too long...', durationMs: 17, status: "error", error: "failed\x1b[2J\nwith details", cost: 0.005 },
+    ] },
+  };
+  const snapshot = JSON.stringify(result);
+  const rows = view(undefined, result).render(100).join("\n");
+  const output = stripVTControlCharacters(rows);
+  assert.match(output, /Nested tools · 2 calls · 1 failed[\s\S]*✓ read \{"path":"fixture.ts"\} 4ms/);
+  assert.match(output, /✗ bash \{"command":"printf too long\.\.\. 17ms \$0\.0050\s+failed\s+with details/);
+  assert.match(output, /Script output[\s\S]*"originalLines": 2,[\s\S]*"exitCode": 0/);
+  assert.doesNotMatch(output, /Bash preview|export const value = 42;|· no output/);
+  assert.ok(!rows.includes("\x1b[2J"), "saved summary text must not carry terminal instructions");
+  assert.equal(JSON.stringify(result), snapshot, "saved arguments and results must not be rewritten");
 });

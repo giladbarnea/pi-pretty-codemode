@@ -16,7 +16,7 @@ type Handler = (event: Record<string, unknown>, context: unknown) => unknown;
 type Entry = Record<string, unknown>;
 type Session = {
   view(index: number, options?: { intent?: boolean; expanded?: boolean; live?: boolean }): ToolExecutionComponent;
-  replay(index: number): ToolExecutionComponent;
+  replay(index: number, status?: "ok" | "error" | "pending"): ToolExecutionComponent;
   emit(type: string, entries: Entry[]): void;
   renderers: ToolRenderers;
 };
@@ -53,11 +53,11 @@ async function session(): Promise<Session> {
       const context = { sessionManager: { buildContextEntries: () => saved } };
       for (const handler of handlers.get(type) ?? []) handler({ type }, context);
     },
-    replay(index) {
+    replay(index, status = "ok") {
       // As Pi's renderSessionItems draws saved history: no live tool events and no setArgsComplete.
       const component = new ToolExecutionComponent("codemode", toolCallId(index), { code: code(index) }, { showImages: false }, renderers, ui, process.cwd());
       component.setExpanded(true);
-      component.updateResult(finished);
+      if (status !== "pending") component.updateResult({ ...finished, isError: status === "error" });
       return component;
     },
     view(index, { intent = false, expanded = true, live = true } = {}) {
@@ -84,7 +84,7 @@ const expected = (original: number, preview: number): string[] => [...Array(orig
 test("a rebuilt chat formats only the newest 256 Code Mode calls and shows older ones as written", async () => {
   const chat = await session();
   chat.emit("session_start", entries(Array.from({ length: 300 }, (_, index) => index)));
-  const components = Array.from({ length: 300 }, (_, index) => chat.view(index));
+  const components = Array.from({ length: 300 }, (_, index) => chat.replay(index));
   assert.deepEqual(captions(components), expected(44, 256));
   const oldest = stripVTControlCharacters(components[0].render(WIDTH).join("\n"));
   assert.match(oldest, /text\(\{run:0\}\);/, "an older call must show its original JavaScript");
@@ -96,7 +96,7 @@ test("a rebuilt chat formats only the newest 256 Code Mode calls and shows older
 test("other tools and user turns do not count toward the cutoff", async () => {
   const chat = await session();
   chat.emit("session_start", entries(Array.from({ length: 256 }, (_, index) => index)));
-  const components = Array.from({ length: 256 }, (_, index) => chat.view(index));
+  const components = Array.from({ length: 256 }, (_, index) => chat.replay(index));
   assert.deepEqual(captions(components), expected(0, 256));
 });
 
@@ -114,19 +114,19 @@ test("a new call that crosses the cutoff shows the oldest preview as written aga
 test("navigating to a shorter branch restores previews for the calls that are newest again", async () => {
   const chat = await session();
   chat.emit("session_start", entries(Array.from({ length: 300 }, (_, index) => index)));
-  const first = Array.from({ length: 300 }, (_, index) => chat.view(index));
+  const first = Array.from({ length: 300 }, (_, index) => chat.replay(index));
   assert.deepEqual(captions(first), expected(44, 256));
   chat.emit("session_tree", entries(Array.from({ length: 100 }, (_, index) => index)));
-  const rebuilt = Array.from({ length: 100 }, (_, index) => chat.view(index));
+  const rebuilt = Array.from({ length: 100 }, (_, index) => chat.replay(index));
   assert.deepEqual(captions(rebuilt), expected(0, 100));
 });
 
 test("a fork or resume rebuilds the cutoff from its own history", async () => {
   const chat = await session();
   chat.emit("session_start", entries(Array.from({ length: 10 }, (_, index) => index)));
-  Array.from({ length: 10 }, (_, index) => chat.view(index));
+  Array.from({ length: 10 }, (_, index) => chat.replay(index));
   chat.emit("session_start", entries(Array.from({ length: 260 }, (_, index) => index)));
-  const resumed = Array.from({ length: 260 }, (_, index) => chat.view(index));
+  const resumed = Array.from({ length: 260 }, (_, index) => chat.replay(index));
   assert.deepEqual(captions(resumed), expected(4, 256));
 });
 
@@ -149,7 +149,7 @@ test("exporting saved calls outside the chat leaves the chat's previews as they 
   assert.deepEqual(captions(live), expected(0, 10), "an export must not move live calls past the cutoff");
 });
 
-test("replaying saved history before session_start draws each call no more often than Pi asks", async () => {
+test("a reload draws at most one extra time for each newly eligible preview", async () => {
   const chat = await session();
   const renderCall = chat.renderers.renderCall!;
   let calls = 0;
@@ -157,6 +157,13 @@ test("replaying saved history before session_start draws each call no more often
   // In-process /resume, /fork, /clone and /reload draw the chat before session_start.
   const replayed = Array.from({ length: 300 }, (_, index) => chat.replay(index));
   chat.emit("session_start", entries(Array.from({ length: 300 }, (_, index) => index)));
-  assert.equal(calls, 3 * 300, "construction, expansion and the result are the only draws; no call may be redrawn for crossing the cutoff");
-  assert.deepEqual(captions(replayed), expected(300, 0), "saved history keeps its original JavaScript");
+  assert.ok(calls <= 3 * 300 + 256, `only Pi's three initial draws and at most 256 preview redraws are allowed, saw ${calls}`);
+  assert.deepEqual(captions(replayed), expected(44, 256));
+});
+
+test("failed and unfinished saved calls keep their original JavaScript", async () => {
+  const chat = await session();
+  const replayed = [chat.replay(0, "error"), chat.replay(1, "pending"), chat.replay(2)];
+  chat.emit("session_start", entries([0, 1, 2]));
+  assert.deepEqual(captions(replayed), ["original", "original", "preview"]);
 });

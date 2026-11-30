@@ -5,8 +5,7 @@ type SavedEntry = { type: string; message?: { role?: string; content?: unknown }
 type ToolCallBlock = { type?: unknown; name?: unknown; id?: unknown };
 
 /** The newest Code Mode calls in the chat, in the order Pi draws them: its rebuilt history, then live calls.
- * Only Pi's chat events change the order; rendering only asks. Pi also renders calls outside the chat (export, a replay
- * before session_start), so a call the window has not seen is never a preview and never moves another call. */
+ * Only Pi's chat events change the order; rendering only asks. A call outside the window never moves another call. */
 export type PreviewWindow = {
   /** Replace the order with a rebuilt chat's Code Mode call IDs, oldest first. Pi redraws the chat afterwards. */
   sync(toolCallIds: Iterable<string>): void;
@@ -37,12 +36,18 @@ export function codemodeCallIds(entries: Iterable<SavedEntry>): string[] {
 export function createPreviewWindow(limit = PREVIEW_CALLS): PreviewWindow {
   let positions = new Map<string, number>();
   const previews = new Map<string, Map<object, () => void>>();
+  let beforeFirstSync: Map<object, { toolCallId: string; invalidate: () => void }> | undefined = new Map();
   const outside = (toolCallId: string): boolean => !positions.has(toolCallId) || positions.size - positions.get(toolCallId)! > limit;
   return {
     sync(toolCallIds) {
       positions = new Map();
       previews.clear();
       for (const toolCallId of toolCallIds) positions.set(toolCallId, positions.size);
+      const waiting = beforeFirstSync;
+      beforeFirstSync = undefined;
+      for (const { toolCallId, invalidate } of waiting?.values() ?? []) {
+        if (!outside(toolCallId)) invalidate();
+      }
     },
     add(toolCallId) {
       if (positions.has(toolCallId)) return;
@@ -54,7 +59,11 @@ export function createPreviewWindow(limit = PREVIEW_CALLS): PreviewWindow {
       }
     },
     includes(toolCallId, owner, invalidate) {
-      if (outside(toolCallId)) return false;
+      if (outside(toolCallId)) {
+        // In-process reload draws expanded saved rows before session_start supplies their chat order.
+        beforeFirstSync?.set(owner, { toolCallId, invalidate });
+        return false;
+      }
       previews.set(toolCallId, (previews.get(toolCallId) ?? new Map()).set(owner, invalidate));
       return true;
     },
