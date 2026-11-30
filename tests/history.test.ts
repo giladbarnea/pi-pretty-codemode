@@ -57,7 +57,10 @@ async function session(): Promise<Session> {
       // As Pi's renderSessionItems draws saved history: no live tool events and no setArgsComplete.
       const component = new ToolExecutionComponent("codemode", toolCallId(index), { code: code(index) }, { showImages: false }, renderers, ui, process.cwd());
       component.setExpanded(true);
-      if (status !== "pending") component.updateResult({ ...finished, isError: status === "error" });
+      if (status === "ok") component.updateResult(finished);
+      if (status === "error") component.updateResult({
+        content: [{ type: "text", text: "Operation aborted" }], details: {}, isError: true,
+      });
       return component;
     },
     view(index, { intent = false, expanded = true, live = true } = {}) {
@@ -161,9 +164,11 @@ test("a reload draws at most one extra time for each newly eligible preview", as
   assert.deepEqual(captions(replayed), expected(44, 256));
 });
 
-test("failed and unfinished saved calls keep their original JavaScript", async () => {
+test("failed saved calls show the error and keep their original JavaScript", async () => {
   const chat = await session();
   const replayed = [chat.replay(0, "error"), chat.replay(1, "pending"), chat.replay(2)];
   chat.emit("session_start", entries([0, 1, 2]));
+  const failure = stripVTControlCharacters(replayed[0].render(WIDTH).join("\n"));
+  assert.match(failure, /Operation aborted/, "the saved failure must remain readable even without nested details");
   assert.deepEqual(captions(replayed), ["original", "original", "preview"]);
 });

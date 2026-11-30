@@ -110,9 +110,9 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
         for (const call of run.calls) rows.push("", ...renderChild(call, theme, options.expanded, commands).render(width));
       } else {
         // Reuse Pi's saved summaries and image indicators, but not its script output or timer.
-        const savedCalls = details?.calls.map(call => ({
+        const savedCalls = (details?.calls ?? []).map(call => ({
           ...call, name: displayText(call.name), args: displayText(call.args), error: call.error && displayText(call.error),
-        })) ?? [];
+        }));
         const summaries = original.renderResult?.({ content: result.content.filter(block => block.type === "image"), details: { calls: savedCalls } },
           options, theme, { ...context, durationMs: undefined, state: {}, lastComponent: undefined });
         if (summaries) rows.push(...summaries.render(width));
