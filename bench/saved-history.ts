@@ -1,5 +1,5 @@
 // Measure a reload of expanded history and steady-state invalidation. From the repository root: bun bench/saved-history.ts
-import { VERSION, initTheme, ToolExecutionComponent, type ExtensionAPI, type ToolRenderers } from "@earendil-works/pi-coding-agent";
+import { VERSION, createEventBus, initTheme, ToolExecutionComponent, type ExtensionAPI, type ToolRenderers } from "@earendil-works/pi-coding-agent";
 import type { TUI } from "@earendil-works/pi-tui";
 import prettyCodemode from "../index.ts";
 
@@ -17,6 +17,7 @@ for (const calls of [300, 2048]) {
   await prettyCodemode({
     on: (name: string, handler: Handler) => { if (name === "session_start") handlers.push(handler); },
     registerToolRenderer: (registered: typeof resolveRenderers) => { resolveRenderers = registered; },
+    events: createEventBus(),
   } as unknown as ExtensionAPI);
   const renderers = resolveRenderers!("codemode", () => codemodeRenderers);
   const entries = Array.from({ length: calls }, (_, index) => ({ type: "message", message: { role: "assistant", content: [{

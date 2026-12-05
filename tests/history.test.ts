@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { stripVTControlCharacters } from "node:util";
-import { initTheme, ToolExecutionComponent, type ExtensionAPI, type ToolRenderers } from "@earendil-works/pi-coding-agent";
+import { createEventBus, initTheme, ToolExecutionComponent, type ExtensionAPI, type ToolRenderers } from "@earendil-works/pi-coding-agent";
 import type { TUI } from "@earendil-works/pi-tui";
 import prettyCodemode from "../index.ts";
 
@@ -43,6 +43,7 @@ async function session(): Promise<Session> {
   const pi = {
     on: (name: string, handler: Handler) => handlers.set(name, [...handlers.get(name) ?? [], handler]),
     registerToolRenderer: (registered: typeof resolver) => { resolver = registered; },
+    events: createEventBus(),
   } as unknown as ExtensionAPI;
   await prettyCodemode(pi);
   const renderers = resolver!("codemode", () => codemodeRenderers);
