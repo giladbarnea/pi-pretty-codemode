@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createAgentSession, DefaultResourceLoader, SessionManager, SettingsManager, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import prettyCodemode from "../index.ts";
+import { createPreviewWindow, type PreviewWindow } from "../src/previews.ts";
 
 type Format = (source: string) => string;
 
@@ -23,11 +24,13 @@ for (const bashFirst of [false, true]) {
     const directory = mkdtempSync(join(tmpdir(), "codemode-bash-formatter-"));
     context.after(() => rmSync(directory, { recursive: true, force: true }));
     let offered: Format | undefined;
+    let lentWindow: (() => PreviewWindow) | undefined;
     const prettyBash = (pi: ExtensionAPI): void => {
       pi.on("session_start", () => {
-        const request: { format?: Format } = {};
+        const request: { format?: Format; createPreviewWindow?: () => PreviewWindow } = {};
         pi.events.emit(CHANNEL, request);
         offered = request.format;
+        lentWindow = request.createPreviewWindow;
       });
     };
     const settingsManager = SettingsManager.inMemory({ packages: [] });
@@ -43,5 +46,16 @@ for (const bashFirst of [false, true]) {
     assert.ok(offered, "Pretty Codemode must answer Pretty Bash's request with a formatter");
     assert.equal(offered(MINI), MINI_FORMATTED, "The offered formatter is the JavaScript preview's");
     assert.equal(offered("const = !;\n"), "const = !;\n", "Invalid JavaScript comes back unchanged");
+    assert.equal(lentWindow, createPreviewWindow, "Pretty Bash's saved calls get the same newest-256 window as the previews");
   });
 }
+
+test("the lent window keeps exactly the newest 256 calls", () => {
+  const window = createPreviewWindow();
+  const ids = (count: number): string[] => Array.from({ length: count }, (_, index) => `call-${index}`);
+  window.sync(ids(256));
+  assert.ok(window.includes("call-0", {}, () => {}), "The oldest of 256 calls is among the newest 256");
+  window.sync(ids(257));
+  assert.ok(!window.includes("call-0", {}, () => {}), "The 257th-newest call is outside");
+  assert.ok(window.includes("call-1", {}, () => {}), "The 256th-newest call is inside");
+});

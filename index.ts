@@ -11,8 +11,10 @@ type RenderContext = Parameters<NonNullable<ToolRenderers["renderCall"]>>[2];
 export default async function (pi: ExtensionAPI): Promise<void> {
   const highlighter = await createBashHighlighter(highlightCode);
   pi.on("session_shutdown", highlighter.dispose);
-  // Pretty Bash formats direct JavaScript heredocs with this formatter; its index.ts documents the request.
-  pi.events.on("pi-pretty-bash:javascript-formatter", request => { (request as { format?: (source: string) => string }).format = javascriptPreview; });
+  // Pretty Bash formats direct JavaScript heredocs with this formatter, in its own newest-256 window; its index.ts documents the request.
+  pi.events.on("pi-pretty-bash:javascript-formatter", request => {
+    Object.assign(request as object, { format: javascriptPreview, createPreviewWindow });
+  });
   pi.on("before_agent_start", event => {
     (event.systemPromptOptions.toolGuidelines.codemode ??= []).push(INTENT_GUIDELINE);
   });
