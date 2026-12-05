@@ -1,6 +1,6 @@
 // A long Pi session's Code Mode calls with nested Bash children, rendered through Pi's ToolExecutionComponent
 // and the real extension factory, exactly as the interactive transcript does.
-import { initTheme, ToolExecutionComponent, type ExtensionAPI, type ToolRenderers } from "@earendil-works/pi-coding-agent";
+import { createEventBus, initTheme, ToolExecutionComponent, type ExtensionAPI, type ToolRenderers } from "@earendil-works/pi-coding-agent";
 import type { TUI } from "@earendil-works/pi-tui";
 import prettyCodemode from "../index.ts";
 
@@ -31,6 +31,7 @@ export async function mountSession(calls: number, { width = 120, expanded = true
   const pi = {
     on: (name: string, handler: Handler) => handlers.set(name, [...handlers.get(name) ?? [], handler]),
     registerToolRenderer: (registered: typeof resolver) => { resolver = registered; },
+    events: createEventBus(),
   } as unknown as ExtensionAPI;
   await prettyCodemode(pi);
   const emit = (event: Record<string, unknown>): void => { for (const handler of handlers.get(event.type as string) ?? []) handler(event); };

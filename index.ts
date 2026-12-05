@@ -2,6 +2,7 @@ import { highlightCode, type ExtensionAPI, type ExtensionContext, type ToolRende
 import { createBashHighlighter } from "@giladbarnea/pi-pretty-bash/highlighting.js";
 import { installCapture } from "./src/capture.ts";
 import { createCodemodeRenderers } from "./src/render.ts";
+import { javascriptPreview } from "./src/renderers/code-preview.ts";
 import { INTENT_GUIDELINE } from "./src/intent.ts";
 import { codemodeCallIds, createPreviewWindow } from "./src/previews.ts";
 
@@ -10,6 +11,8 @@ type RenderContext = Parameters<NonNullable<ToolRenderers["renderCall"]>>[2];
 export default async function (pi: ExtensionAPI): Promise<void> {
   const highlighter = await createBashHighlighter(highlightCode);
   pi.on("session_shutdown", highlighter.dispose);
+  // Pretty Bash formats direct JavaScript heredocs with this formatter; its index.ts documents the request.
+  pi.events.on("pi-pretty-bash:javascript-formatter", request => { (request as { format?: (source: string) => string }).format = javascriptPreview; });
   pi.on("before_agent_start", event => {
     (event.systemPromptOptions.toolGuidelines.codemode ??= []).push(INTENT_GUIDELINE);
   });
