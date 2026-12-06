@@ -41,16 +41,16 @@
     "@dprint/formatter": "0.6.0",
     "@dprint/shfmt": "0.2.0",
     "@dprint/typescript": "0.101.0",
-    "@giladbarnea/pi-pretty-bash": "1.0.15"
+    "@giladbarnea/pi-pretty-bash": "1.0.18"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "1.5.* || 1.6.*",
-    "@earendil-works/pi-tui": "1.5.* || 1.6.*"
+    "@earendil-works/pi-coding-agent": "1.7.* || 1.8.*",
+    "@earendil-works/pi-tui": "1.7.* || 1.8.*"
   },
   "devDependencies": {
-    "@earendil-works/pi-coding-agent": "1.5.2",
-    "@earendil-works/pi-tui": "1.5.2",
-    "@earendil-works/pi-ai": "1.5.2",
+    "@earendil-works/pi-coding-agent": "1.8.0",
+    "@earendil-works/pi-tui": "1.8.0",
+    "@earendil-works/pi-ai": "1.8.0",
     "@vanillagreen/pi-tool-renderer": "2.0.13",
     "@types/node": "^24.0.0",
     "typescript": "^5.9.3"
