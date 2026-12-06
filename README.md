@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-11-30T14-38
+last_updated: 2026-12-05T18-40
 ---
 
 # Pretty Codemode
@@ -14,7 +14,7 @@ pi install npm:@giladbarnea/pi-pretty-codemode
 
 For development, install the local checkout instead. Enable one source, then run `/reload` in existing Pi sessions.
 
-Requires Node 24+ and supports Pi 1.5.x and 1.6.x.
+Requires Node 24+ and supports Pi 1.7.x and 1.8.x.
 
 ## One Code Mode display
 
