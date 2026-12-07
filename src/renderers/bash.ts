@@ -2,7 +2,7 @@ import { highlightCode, keyHint, truncateToVisualLines, type BashToolDetails, ty
 import { visibleWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import type { BashHighlighter } from "@giladbarnea/pi-pretty-bash/highlighting.js";
 import type { CapturedCall } from "../contract.ts";
-import { box, displayText, expandTabs, isJson, Lines, sanitizedText, textOutput } from "./layout.ts";
+import { box, displayText, expandTabs, isJson, isJsonLines, Lines, sanitizedText, textOutput } from "./layout.ts";
 import { bashPreview } from "./code-preview.ts";
 import { memoizedPreview } from "./preview.ts";
 
@@ -27,7 +27,7 @@ export function displayColors(theme: Theme): string {
 }
 
 type PreparedCommand = { source: string; colors: string; highlight: BashHighlighter["highlight"]; sourceLines: string[]; highlighted: string[]; firstLineColored: string };
-type CommandEntry = { preview?: typeof bashPreview; visual?: PreparedCommand };
+type CommandEntry = { preview?: typeof bashPreview; visual?: PreparedCommand; jsonLines?: { body: string; colors: string; styled?: string } };
 /** One Code Mode call's prepared nested command displays, keyed by child tool call ID. */
 export type CommandMemo = { entries: Map<string, CommandEntry>; colors: string; highlight: BashHighlighter["highlight"]; showPreviews: boolean };
 
@@ -53,6 +53,17 @@ function preparedCommand(memo: CommandMemo, entry: CommandEntry, source: string,
   };
   entry.visual = prepared;
   return prepared;
+}
+
+/** Color each line of a JSON Lines result on its own, as written, once per body and colors, since Pi redraws every past call
+ * on each frame; undefined for any other body.
+ * @example styledJsonLines({}, '{"id":1}\n{"id":2}', memo.colors) // Two JSON-colored lines.
+ */
+function styledJsonLines(entry: CommandEntry, body: string, colors: string): string | undefined {
+  if (entry.jsonLines?.body !== body || entry.jsonLines.colors !== colors) {
+    entry.jsonLines = { body, colors, styled: isJsonLines(body) ? body.split("\n").map(line => highlightCode(line, "json").join("\n")).join("\n") : undefined };
+  }
+  return entry.jsonLines.styled;
 }
 
 /** Draw a complete command, using numbered boxes for multiline input.
@@ -110,9 +121,12 @@ export function renderBash(call: CapturedCall, theme: Theme, expanded: boolean, 
     ...(count ? [theme.fg("muted", `${count} line${count === 1 ? "" : "s"}`)] : []),
     ...(details?.truncation?.truncated ? [theme.fg("warning", "truncated")] : []),
   ].join(theme.fg("dim", " · "));
-  const styled = !running && !details?.truncation?.truncated && isJson(parsed.body)
+  const highlightable = !running && !details?.truncation?.truncated;
+  const highlighted = highlightable && isJson(parsed.body);
+  const jsonLines = highlightable && !highlighted ? styledJsonLines(entry, parsed.body, commands.colors) : undefined;
+  const styled = highlighted
     ? highlightCode(parsed.body, "json").join("\n")
-    : parsed.body.split("\n").map(line => theme.fg("toolOutput", line)).join("\n");
+    : jsonLines ?? parsed.body.split("\n").map(line => theme.fg("toolOutput", line)).join("\n");
   return new Lines(width => {
     const header = commandRows(command, width, theme, running, command.source !== raw);
     if (!parsed.body.trim()) return [...header, `${caption}${theme.fg("muted", running ? " · waiting for output" : " · no output")}`];

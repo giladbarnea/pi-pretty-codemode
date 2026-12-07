@@ -90,6 +90,23 @@ export function isJson(text: string): boolean {
   try { JSON.parse(text); return true; } catch { return false; }
 }
 
+/** Recognize JSON Lines within the same budget: every non-empty line, as written, is one JSON object or array.
+ * @example isJsonLines('{"id":1}\n\n[2]') === true
+ * @example isJsonLines('1\n2') === false
+ */
+export function isJsonLines(text: string): boolean {
+  if (Buffer.byteLength(text, "utf8") > 200 * 1024) return false;
+  const lines = text.split("\n").filter(line => line.trim());
+  return lines.length > 0 && lines.every(line => {
+    try {
+      const value: unknown = JSON.parse(line);
+      return typeof value === "object" && value !== null;
+    } catch {
+      return false;
+    }
+  });
+}
+
 /** Highlight JSON without attributing it to any tool or reformatting it.
  * @example styledOutput('{"ok":true}', theme) // Theme-colored JSON with unchanged visible text.
  */
