@@ -182,6 +182,101 @@ test("nested Bash preserves complete source and data when coloring is declined",
   assert.deepEqual(run, before, "The rendering budget must not change captured tool data");
 });
 
+/** A finished nested Bash child that printed `text`, with any overrides. */
+function bashOutputRun(text: string, overrides: Partial<CapturedCall> = {}): CapturedRun {
+  return { calls: [{ ...calls[3], args: { command: "jsonl" }, result: { content: [{ type: "text", text }], details: undefined }, ...overrides }], incomplete: false };
+}
+
+/** The nested Bash output box's rows, after asserting each shows exactly its output line followed only by padding. */
+function bashOutputBox(rows: string[], output: string): string[] {
+  const plainRows = rows.map(stripVTControlCharacters);
+  const top = plainRows.findIndex((row, index) => index > plainRows.findIndex(header => header.includes("● Bash jsonl")) && row.trimStart().startsWith("┌"));
+  const bottom = plainRows.findIndex((row, index) => index > top && row.trimStart().startsWith("└"));
+  const box = rows.slice(top + 1, bottom);
+  const expected = output.split("\n");
+  assert.equal(box.length, expected.length, "Every output line must be one row: no lines joined or split");
+  box.forEach((row, index) => {
+    const shown = /^\s*│ (.*) │\s*$/.exec(stripVTControlCharacters(row))![1];
+    assert.ok(shown.startsWith(expected[index]) && !shown.slice(expected[index].length).trim(), `Row ${index} must show its line byte for byte: ${JSON.stringify(shown)} vs ${JSON.stringify(expected[index])}`);
+  });
+  return box;
+}
+
+const JSON_LINES: Record<string, string> = {
+  "gh api --jq": '{"number":12,"title":"Fix <JSON> & \\"lines\\" \\u00e9","state":"open"}\n{"number":13,"title":"Keep  spacing","draft":false}',
+  "jq -c": '{"name":"a","tags":["x","y"]}\n[1, 2,  3]\n  {"nested":{"ok":true,"none":null,"n":-0.5e3}}',
+  "--format json logs with blank lines": '{"level":"info","msg":"start"}\n\n{"level":"warn","ms":1200}\n   \n{"level":"info","msg":"done"}',
+};
+
+for (const [name, output] of Object.entries(JSON_LINES)) {
+  test(`nested Bash colors JSON Lines line by line as written: ${name}`, () => {
+    const run = bashOutputRun(output);
+    const before = structuredClone(run);
+    const box = bashOutputBox(view(run).render(160), output);
+    output.split("\n").forEach((line, index) => {
+      if (!line.trim()) return;
+      assert.ok(box[index].includes(highlightCode(line, "json")[0]), `Line ${index} must carry its own JSON colors: ${JSON.stringify(box[index])}`);
+      assert.ok(!box[index].includes(theme.fg("toolOutput", line)), `Line ${index} must not be plain output`);
+    });
+    assert.deepEqual(run, before, "Rendering must not change captured tool data");
+  });
+}
+
+for (const [name, output, overrides] of [
+  ["one non-JSON line", '{"id":1}\nnot json\n{"id":2}'],
+  ["seq 10", Array.from({ length: 10 }, (_, index) => String(index + 1)).join("\n")],
+  ["a list of strings", '"alpha"\n"beta"\n"gamma"'],
+  ["a column of booleans", "true\nfalse\nnull"],
+  ["a running child", JSON_LINES["jq -c"], { status: "running" }],
+  ["a truncated child", JSON_LINES["jq -c"], { result: { content: [{ type: "text", text: JSON_LINES["jq -c"] }], details: { truncation: { truncated: true } } } }],
+] as [string, string, Partial<CapturedCall>?][]) {
+  test(`nested Bash output that is not finished JSON Lines stays plain: ${name}`, () => {
+    const box = bashOutputBox(view(bashOutputRun(output, overrides)).render(160), output);
+    output.split("\n").forEach((line, index) => assert.ok(box[index].includes(theme.fg("toolOutput", line)), `Line ${index} must stay plain output: ${JSON.stringify(box[index])}`));
+  });
+}
+
+test("nested Bash keeps whole-value colors for one JSON value", () => {
+  const output = '{"a": 1,\n "b": [true, null]}';
+  const box = bashOutputBox(view(bashOutputRun(output)).render(160), output);
+  highlightCode(output, "json").forEach((line, index) => assert.ok(box[index].includes(line), `Row ${index} must keep the whole value's colors`));
+});
+
+test("nested Bash colors JSON Lines only within the 200 KiB budget", () => {
+  const last = '{"last":true}';
+  const sized = (bytes: number): string => `{"pad":"${"x".repeat(bytes - '{"pad":""}\n'.length - last.length)}"}\n${last}`;
+  assert.equal(Buffer.byteLength(sized(200 * 1024)), 200 * 1024);
+  const row = (output: string): string => view(bashOutputRun(output)).render(160).find(line => stripVTControlCharacters(line).includes(last))!;
+  assert.ok(row(sized(200 * 1024)).includes(highlightCode(last, "json")[0]), "JSON Lines exactly at 200 KiB must still get colors");
+  assert.ok(row(sized(200 * 1024 + 1)).includes(theme.fg("toolOutput", last)), "JSON Lines one byte over 200 KiB must stay plain");
+});
+
+test("redrawing nested JSON Lines does not parse or recolor their lines again, but a theme change recolors them", () => {
+  const output = JSON_LINES["jq -c"];
+  const lines = output.split("\n");
+  const component = view(bashOutputRun(output));
+  const dark = component.render(160);
+  const parse = JSON.parse;
+  const parsed: string[] = [];
+  JSON.parse = ((text: string, reviver?: Parameters<typeof JSON.parse>[1]) => { parsed.push(text); return parse(text, reviver); }) as typeof JSON.parse;
+  try {
+    component.invalidate();
+    component.render(160);
+  } finally {
+    JSON.parse = parse;
+  }
+  assert.deepEqual(parsed.filter(text => lines.includes(text)), [], "A redraw must reuse the JSON Lines classification");
+  try {
+    initTheme("light", false);
+    component.invalidate();
+    const light = component.render(160);
+    assert.notDeepEqual(light, dark, "The fixture's themes must draw differently");
+    assert.deepEqual(light, view(bashOutputRun(output)).render(160), "After a theme change, a redraw must match a fresh render");
+  } finally {
+    initTheme("dark", false);
+  }
+});
+
 test("child status and fresh partial output do not depend on the script outcome", () => {
   let run: CapturedRun = { calls: [{ ...calls[3], status: "running", result: { content: [{ type: "text", text: "STARTING" }], details: undefined } }], incomplete: false };
   const component = view(() => run);
