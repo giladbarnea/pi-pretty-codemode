@@ -1,6 +1,6 @@
-import { highlightCode, type CodemodeToolDetails, type ToolRenderers } from "@earendil-works/pi-coding-agent";
-import { Box, getCapabilities, Text, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
-import type { CreateCodemodeRenderers } from "./contract.ts";
+import { highlightCode, type CodemodeToolDetails, type ThemeColor, type ToolRenderers } from "@earendil-works/pi-coding-agent";
+import { Box, getCapabilities, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
+import type { CapturedCall, CreateCodemodeRenderers } from "./contract.ts";
 import { renderChild } from "./renderers/children.ts";
 import { commandMemo, displayColors, type CommandMemo } from "./renderers/bash.ts";
 import { intentFromCode } from "./intent.ts";
@@ -9,7 +9,9 @@ import { javascriptPreview } from "./renderers/code-preview.ts";
 import { jsonPreview, memoizedPreview } from "./renderers/preview.ts";
 
 const SCRIPT_HEADER = /^Script (completed|failed)\nWall time [\d.]+ seconds\nOutput:\n$/;
+const SCRIPT_ERROR = "Script error:\n";
 const SAVED_RESULT_COLORS = ["toolOutput", "dim", "success", "warning", "error"] as const;
+const COUNT_COLORS: Record<CapturedCall["status"], ThemeColor> = { ok: "muted", running: "warning", cancelled: "warning", error: "error" };
 type RenderState = {
   nativeResult?: ReturnType<NonNullable<ToolRenderers["renderResult"]>>;
   startedAt?: number;
@@ -19,7 +21,18 @@ type RenderState = {
   javascript?: typeof javascriptPreview;
   javascriptRows?: RowMemo;
   javascriptColors?: { source: string; colors: string; lines: readonly string[] };
+  errorLine?: (output: string) => string;
 };
+
+/** A failed script's first error line: the first line after Pi's last "Script error:" heading, else of the whole output.
+ * @example scriptErrorLine("printed\nScript error:\nTypeError: x is undefined\n    at <eval>") === "TypeError: x is undefined"
+ * @example scriptErrorLine("Operation aborted") === "Operation aborted"
+ */
+function scriptErrorLine(output: string): string {
+  const heading = output.lastIndexOf(SCRIPT_ERROR);
+  const error = heading === -1 ? output : output.slice(heading + SCRIPT_ERROR.length);
+  return displayText(error).split("\n").find(line => line.trim())?.trim() ?? "failed";
+}
 
 /** The JavaScript preview as displayed: formatted, then sanitized like the original source.
  * @example displayedJavascript("text({a:1})") === 'text({ a: 1 });'
@@ -47,7 +60,9 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
     if (context.executionStarted) state.startedAt ??= Date.now();
     const intent = intentFromCode(code, context.argsComplete);
     if (!context.expanded && intent) {
-      return padded(new Text(`${theme.fg("toolTitle", theme.bold("Code Mode"))} ${theme.fg("accent", intent)}`, 0, 0), context.outputPad);
+      const bullet = theme.fg(context.isPartial ? "warning" : context.isError ? "error" : "accent", "● ");
+      const header = `${bullet}${theme.fg("text", theme.bold("Code Mode"))} ${theme.fg("accent", intent)}`;
+      return padded(new Lines(() => [header]), context.outputPad);
     }
     // A saved result has complete arguments even though Pi only sets argsComplete on live rows.
     const formatted = typeof source === "string" && context.expanded && !context.isPartial && !context.isError
@@ -80,17 +95,24 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
     const state = context.state as RenderState;
     const source = (context.args as { code?: unknown } | undefined)?.code;
     const intent = intentFromCode(typeof source === "string" ? source : "", context.argsComplete);
-    if (!options.expanded && !context.isError && intent) {
+    if (!options.expanded && intent) {
       const calls = details?.calls ?? run?.calls ?? [];
-      const counts = new Map<string, number>();
+      const counts = new Map<CapturedCall["status"], number>();
       for (const call of calls) counts.set(call.status, (counts.get(call.status) ?? 0) + 1);
       const startedAt = state.startedAt;
       const timing = options.isPartial
         ? startedAt === undefined ? "running" : `running ${Math.round((Date.now() - startedAt) / 1000)}s`
         : context.durationMs === undefined ? "done" : `took ${(context.durationMs / 1000).toFixed(1)}s`;
-      const summary = [`${calls.length} tool calls`, ...Array.from(counts, ([status, count]) => `${count} ${status}`), timing].join(" · ");
-      const text = details?.fullOutputPath ? `${summary}\nFull output: ${details.fullOutputPath}` : summary;
-      return padded(new Text(theme.fg("muted", displayText(text)), 0, 0), context.outputPad);
+      const dot = theme.fg("dim", " · ");
+      // A failed script's error leads the summary line, so it survives narrow widths where the intent fills the header.
+      const summary = [
+        ...context.isError ? [theme.fg("error", (state.errorLine ??= memoizedPreview(scriptErrorLine))(textOutput(result)))] : [],
+        theme.fg("muted", `${calls.length} tool calls`),
+        ...Array.from(counts, ([status, count]) => theme.fg(COUNT_COLORS[status], `${count} ${status}`)),
+        theme.fg("muted", timing),
+      ].join(dot);
+      const fullOutput = details?.fullOutputPath ? [`  ${theme.fg("muted", `Full output: ${displayText(details.fullOutputPath)}`)}`] : [];
+      return padded(new Lines(() => [`  ${summary}`, ...fullOutput]), context.outputPad);
     }
     if (!run) state.commands = undefined;
     if (!run && (!options.expanded || options.isPartial) && original.renderResult) {
