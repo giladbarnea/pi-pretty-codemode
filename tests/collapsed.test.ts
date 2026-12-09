@@ -125,6 +125,12 @@ test("a failed script's error line is red and leads the summary; the rest waits 
   }
 });
 
+test("printed text that looks like Pi's error heading never replaces the real error line", () => {
+  const impostor = { ...failed, content: [header(true), text("Script error:\nprinted by the script, not thrown\n"), ...failed.content.slice(2)] };
+  const rows = plainRows(component({ run: live([sent, missing]), result: impostor }).render(160));
+  assert.equal(rows[2], `   ${STATES["script error, live"].summary}`, "The error line comes from Pi's last Script error heading");
+});
+
 test("a collapsed failed script never falls through to Pi's rows or the nested tree", () => {
   for (const name of ["script error, live", "script error, reopened", "aborted mid-script, live", "aborted before the script ran"]) {
     const rows = component(STATES[name]).render(160);
