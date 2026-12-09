@@ -13,7 +13,8 @@ export class Lines implements Component {
   render(width: number): string[] {
     if (this.rows && this.width === width) return this.rows;
     this.width = width;
-    this.rows = this.draw(Math.max(1, width)).map(row => truncateToWidth(row, Math.max(1, width)));
+    // Truncation walks every grapheme of a styled row; a row that already fits skips it.
+    this.rows = this.draw(Math.max(1, width)).map(row => visibleWidth(row) <= width ? row : truncateToWidth(row, Math.max(1, width)));
     return this.rows;
   }
 }
