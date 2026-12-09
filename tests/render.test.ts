@@ -335,19 +335,29 @@ test("script, read, diff and metadata surfaces reject terminal controls", () => 
     ], incomplete: false,
   };
   const result = { ...fixture.root, content: [{ type: "text" as const, text: `script${controls}output` }], details: { calls: [], fullOutputPath: `/tmp/${controls}full.txt` } };
-  const before = structuredClone({ run, result });
-  for (const expanded of [false, true]) {
-    for (const code of [`// intent: Inspect ${controls}files\ntext('hello');`, `text('source${controls}visible');`]) {
-      const component = view(run, result, expanded);
-      component.updateArgs({ code });
-      for (const width of [20, 100]) {
-        const rows = component.render(width);
-        assert.doesNotMatch(rows.join("\n").replace(/\x1b\[[\d;]*m/g, ""), /[\x00-\x08\x0b-\x1f\x7f-\x9f]/, "Every owned surface must sanitize before adding theme styles");
-        assert.ok(rows.every(row => visibleWidth(row) <= width));
+  // A thrown error is untrusted too: collapsed, its first line becomes the row's red error line.
+  const failed = { ...fixture.root, isError: true, details: { calls: [] }, content: [
+    { type: "text" as const, text: "Script failed\nWall time 0.1 seconds\nOutput:\n" },
+    { type: "text" as const, text: `Script error:\nError: boom${controls}\n    at <eval>:1:7` },
+  ] };
+  const before = structuredClone({ run, result, failed });
+  for (const shown of [result, failed]) {
+    for (const expanded of [false, true]) {
+      for (const code of [`// intent: Inspect ${controls}files\ntext('hello');`, `text('source${controls}visible');`]) {
+        const component = view(run, shown, expanded);
+        component.updateArgs({ code });
+        for (const width of [20, 100]) {
+          const rows = component.render(width);
+          assert.doesNotMatch(rows.join("\n").replace(/\x1b\[[\d;]*m/g, ""), /[\x00-\x08\x0b-\x1f\x7f-\x9f]/, "Every owned surface must sanitize before adding theme styles");
+          assert.ok(rows.every(row => visibleWidth(row) <= width));
+        }
       }
     }
   }
-  assert.deepEqual({ run, result }, before, "Only display copies may be sanitized");
+  const collapsedFailure = view(run, failed, false);
+  collapsedFailure.updateArgs({ code: "// intent: Fail\ntext('hello');" });
+  assert.match(stripVTControlCharacters(collapsedFailure.render(100)[2]), /^ +Error: boom/, "The fixture must reach the collapsed error line");
+  assert.deepEqual({ run, result, failed }, before, "Only display copies may be sanitized");
 });
 
 test("successful output resembling an exit footer stays visible and successful", () => {

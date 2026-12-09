@@ -1,5 +1,5 @@
 ---
-last_updated: 2026-12-05T18-40
+last_updated: 2026-12-08T23-55
 ---
 
 # Pretty Codemode
@@ -29,7 +29,7 @@ await Promise.allSettled([
 text({ checked: true });
 ```
 
-The extension adds this convention to the agent's tool guidelines. A completed opening comment appears during input streaming. With an intent, a collapsed call shows its purpose, child-status counts and timing. Expand with Pi's tool-output shortcut, normally Ctrl+O, to see the JavaScript, captured child results and script output. Failed scripts keep their error output visible. Scripts without an opening intent retain their previews.
+The extension adds this convention to the agent's tool guidelines. A completed opening comment appears during input streaming. With an intent, a collapsed call shows a status bullet, its purpose, child-status counts and timing. The bullet is yellow while the script runs and red when the script itself fails; failed child calls are counted in red. A failed script's first error line leads the counts. Expand with Pi's tool-output shortcut, normally Ctrl+O, to see the JavaScript, captured child results and the complete script output. Scripts without an opening intent retain their previews.
 
 Child results come from Pi's real nested execution events and IDs. Reads get source colors, Bash gets command/result boxes, and mutations show captured diff details when available. The script's printed output stays separate. Recognized JSON gets colors, but output text is never matched to a tool by order, filenames or content.
 
