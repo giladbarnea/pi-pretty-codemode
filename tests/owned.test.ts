@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 import { createEventBus, highlightCode, initTheme, ToolExecutionComponent, type ExtensionAPI, type Theme, type ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { createBashHighlighter } from "@giladbarnea/pi-pretty-bash/highlighting.js";
@@ -93,7 +94,7 @@ const nested = (lines: string[]): string[] => {
   return shown.slice(shown.findIndex(line => line.includes("Nested tools")) + 1, shown.findIndex(line => line.includes("Script output"))).map(line => line.slice(1).trimEnd());
 };
 
-test("a nested Team call draws its owner's rows, exactly as its direct row does, through the extension's renderer lookup", async () => {
+async function mountCodemode() {
   const handlers = new Map<string, ((event: Record<string, unknown>) => void)[]>();
   let resolver: ((name: string, next: () => ToolRenderers) => ToolRenderers) | undefined;
   const pi = {
@@ -104,12 +105,17 @@ test("a nested Team call draws its owner's rows, exactly as its direct row does,
   await prettyCodemode(pi);
   pi.events.on(RENDERERS_CHANNEL, request => { (request as RenderersRequest).renderers = owners[(request as RenderersRequest).toolName]; });
   const emit = (event: Record<string, unknown>): void => { for (const handler of handlers.get(event.type as string) ?? []) handler(event); };
+  return { emit, renderers: resolver!("codemode", () => codemodeRenderers) };
+}
+
+test("a nested Team call draws its owner's rows, exactly as its direct row does, through the extension's renderer lookup", async () => {
+  const { emit, renderers } = await mountCodemode();
   emit({ type: "tool_execution_start", toolCallId: "root", toolName: "codemode", args: {} });
   emit({ type: "tool_execution_start", toolCallId: "send", parentToolCallId: "root", toolName: "team_send_message", args: SEND.args });
   emit({ type: "tool_execution_end", toolCallId: "send", toolName: "team_send_message", result: SEND.result, isError: false, durationMs: 300 });
   const final = { content: [{ type: "text" as const, text: "done" }], details: { calls: [{ id: "send", name: "team_send_message", args: "", status: "ok" }] }, isError: false };
   emit({ type: "tool_execution_end", toolCallId: "root", toolName: "codemode", result: final, isError: false, durationMs: 1900 });
-  const row = new ToolExecutionComponent("codemode", "root", { code: "text('x');" }, { showImages: false }, resolver!("codemode", () => codemodeRenderers), { requestRender() {} } as unknown as TUI, "/tmp");
+  const row = new ToolExecutionComponent("codemode", "root", { code: "text('x');" }, { showImages: false }, renderers, { requestRender() {} } as unknown as TUI, "/tmp");
   row.updateResult({ ...final, durationMs: 1900 }, false);
   row.setExpanded(true);
   const direct = new ToolExecutionComponent("team_send_message", "direct", SEND.args, { showImages: false, outputPad: 0 }, owners.team_send_message, { requestRender() {} } as unknown as TUI, "/tmp");
@@ -136,6 +142,14 @@ test("an expanded toggle is its direct row: the header, then the table behind th
   const rule = lines.find(line => stripVTControlCharacters(line).includes("│ fold"))!;
   assert.ok(rule.includes(themeModule.theme.fg("borderMuted", "│")), `the rule must be borderMuted: ${JSON.stringify(rule)}`);
   assert.ok(!nested(lines).some(line => line.startsWith("│ │")), "Code Mode must not add a second rule");
+});
+
+test("an expanded toggle clips its header on the phone but keeps its expanded table", () => {
+  const call = finished("edit", "edit_context", {}, "dry run · 6 entries changed · ~68.2k → ~64.0k est.\nchange        count  alone, est.");
+  const run = { calls: [call], incomplete: false };
+  const collapsedHeader = nested(codemodeRow(run, byOwner, { expanded: false }).render(46))[1];
+  assert.match(collapsedHeader!, /…$/);
+  assert.deepEqual(nested(codemodeRow(run, byOwner).render(46)).filter(Boolean), [collapsedHeader, "│ change        count  alone, est."]);
 });
 
 test("a collapsed Code Mode row without an intent shows each toggle's header line only", () => {
@@ -232,6 +246,62 @@ test("a theme change recolors the owned rows", () => {
   }
 });
 
+test("a full redraw gives nested Team Status the same age as a fresh row", () => {
+  const initialTime = Date.UTC(2026, 11, 10, 8);
+  const clock = Date.now;
+  const lookup = (): ToolRenderers => ({
+    renderShell: "self",
+    renderResult: () => {
+      const minutes = Math.floor((Date.now() - initialTime) / 60_000);
+      return new Text(minutes === 0 ? "just now" : `${minutes}m ago`, 0, 0);
+    },
+  });
+  const run = { calls: [finished("status", "team_status", {}, "status payload")], incomplete: false };
+  try {
+    Date.now = () => initialTime;
+    const row = codemodeRow(run, lookup);
+    assert.ok(nested(row.render(100)).includes("just now"));
+    Date.now = () => initialTime + 12 * 60_000;
+    row.invalidate();
+    assert.ok(nested(row.render(100)).includes("12m ago"), `stale age: ${nested(row.render(100)).join("\n")}`);
+    assert.deepEqual(row.render(100), codemodeRow(run, lookup).render(100));
+  } finally {
+    Date.now = clock;
+  }
+});
+
+test("a full redraw recolors the owner when only customMessageLabel changes", async () => {
+  const { loadThemeFromPath, setThemeInstance } = await import(new URL("modes/interactive/theme/theme.js", packageRoot).href) as {
+    loadThemeFromPath(path: string, mode: "truecolor"): Theme;
+    setThemeInstance(theme: Theme): void;
+  };
+  const { mkdtemp, readFile, rm, writeFile } = await import("node:fs/promises");
+  const { fileURLToPath } = await import("node:url");
+  const darkPath = fileURLToPath(new URL("modes/interactive/theme/dark.json", packageRoot));
+  const directory = await mkdtemp(fileURLToPath(new URL("../owned-theme-", import.meta.url)));
+  const modifiedPath = `${directory}/dark.json`;
+  const lookup = (): ToolRenderers => ({
+    renderShell: "self",
+    renderResult: (_result, _options, theme) => new Text(theme.fg("customMessageLabel", "reviewer"), 0, 0),
+  });
+  const run = { calls: [SEND], incomplete: false };
+  try {
+    const document = JSON.parse(await readFile(darkPath, "utf8"));
+    document.colors.customMessageLabel = "#010203";
+    await writeFile(modifiedPath, JSON.stringify(document));
+    setThemeInstance(loadThemeFromPath(darkPath, "truecolor"));
+    const row = codemodeRow(run, lookup);
+    assert.ok(!row.render(100).some(line => line.includes("\x1b[38;2;1;2;3mreviewer")));
+    setThemeInstance(loadThemeFromPath(modifiedPath, "truecolor"));
+    row.invalidate();
+    assert.ok(row.render(100).some(line => line.includes("\x1b[38;2;1;2;3mreviewer")), "the reviewer label must pick up the only changed color");
+    assert.deepEqual(row.render(100), codemodeRow(run, lookup).render(100));
+  } finally {
+    initTheme("dark", false);
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("a second draw at the same width makes no owner renderer calls, and the first draw does not invalidate its own row", () => {
   let requests = 0;
   const row = codemodeRow({ calls: [SEND, EDIT, METER], incomplete: false }, byOwner, { ui: { requestRender: () => { requests += 1; } } });
@@ -263,6 +333,37 @@ test("a running child's newer partial result redraws, and an owner's own repaint
   const before = requests;
   invalidateOwned!();
   assert.equal(requests, before + 1, "the owner's repaint request must reach the Code Mode row");
+});
+
+test("evicting a capture releases owned child results even when its transcript row is never redrawn", async () => {
+  const { emit, renderers } = await mountCodemode();
+  const rows: ToolExecutionComponent[] = [];
+  const refs: WeakRef<object>[] = [];
+  const code = "text('done');";
+  for (let index = 0; index < 33; index++) {
+    const root = `root-${index}`;
+    const id = `${root}/meter`;
+    const payload = result(`meter result ${index}`);
+    const final = { ...result("done"), details: { calls: [{ id, name: "context_meter", args: "{}", status: "ok" }] }, isError: false };
+    refs.push(new WeakRef(payload), new WeakRef(payload.content));
+    emit({ type: "tool_execution_start", toolCallId: root, toolName: "codemode", args: { code } });
+    emit({ type: "tool_execution_start", toolCallId: id, parentToolCallId: root, toolName: "context_meter", args: {} });
+    emit({ type: "tool_execution_end", toolCallId: id, toolName: "context_meter", result: payload, isError: false });
+    emit({ type: "tool_execution_end", toolCallId: root, toolName: "codemode", result: final, isError: false });
+    const row = new ToolExecutionComponent("codemode", root, { code }, { showImages: false }, renderers, { requestRender() {} } as unknown as TUI, "/tmp");
+    row.updateResult(final, false);
+    row.setExpanded(true);
+    assert.ok(nested(row.render(100)).some(line => line.includes("Context Meter")));
+    rows.push(row);
+  }
+  for (let pass = 0; pass < 3; pass++) {
+    await setImmediate();
+    Bun.gc(true);
+  }
+  assert.deepEqual(refs.slice(0, 2).map(reference => reference.deref() !== undefined), [false, false], "the evicted result and Pi component's content must both be collectible without a redraw");
+  assert.equal(refs.slice(2).filter(reference => reference.deref()).length, 64, "the newest 32 captured results must remain available");
+  rows[0]!.invalidate();
+  assert.ok(!nested(rows[0]!.render(100)).some(line => line.includes("Context Meter")), "the kept transcript row still draws its saved fallback");
 });
 
 test("256 captured calls under collapsed rows with an intent make no owner renderer calls", () => {

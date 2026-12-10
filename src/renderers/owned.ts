@@ -1,21 +1,38 @@
-import { ToolExecutionComponent, type Theme, type ThemeColor, type ToolRenderers } from "@earendil-works/pi-coding-agent";
-import type { Component, TUI } from "@earendil-works/pi-tui";
-import type { CapturedCall } from "../contract.ts";
+import { ToolExecutionComponent, type Theme, type ToolRenderers } from "@earendil-works/pi-coding-agent";
+import { wrapTextWithAnsi, type Component, type TUI } from "@earendil-works/pi-tui";
+import type { CapturedCall, CapturedRun } from "../contract.ts";
 
 /** The channel on Pi's shared event bus where the extension that registered a tool answers with that tool's definition. */
 export const RENDERERS_CHANNEL = "pi-tool-renderers:lookup";
 export type RenderersRequest = { toolName: string; renderers?: ToolRenderers };
 
-/** Tools drawn as a toggle: collapsed, only the owner's header line; expanded, its direct row, whose body sits behind the owner's faint rule (Gilad, Dec 9). */
+/** Toggles keep the owner's one-line collapsed header above its expanded body and faint rule. */
 const TOGGLES = new Set(["context_outline", "context_read", "edit_context", "context_meter"]);
+const CLOCK_SENSITIVE = new Set(["team_status", "team_list", "team_log"]);
 
-/** The foreground tokens owners draw with; any theme switch moves some of them. */
-const OWNER_COLORS: readonly ThemeColor[] = ["accent", "border", "borderAccent", "borderMuted", "success", "error", "warning", "muted", "dim", "text", "toolTitle", "toolOutput", "mdCode", "mdQuote", "mdLink"];
+type Header = { width: number; line: string; expandedLineCount: number };
+type OwnedRow = {
+  component?: ToolExecutionComponent;
+  result?: unknown;
+  expanded?: boolean;
+  quiet: boolean;
+  failed: boolean;
+  colors?: Theme["colors"];
+  now?: number;
+  header?: Header;
+};
+type OwnedRows = Map<string, OwnedRow>;
+type Draw = { rows: OwnedRows; colors: Theme["colors"]; now: number; invalidate: () => void; cwd: string };
+const rowsByCapture = new WeakMap<CapturedRun, WeakMap<object, OwnedRows>>();
 
-type OwnedRow = { component?: ToolExecutionComponent; result?: unknown; expanded?: boolean; quiet: boolean; failed: boolean };
-/** Owned rows of one Code Mode row, per nested call, kept in that row's renderer state. */
-export type OwnedRows = Map<string, OwnedRow> & { colors?: string };
-type Draw = { rows: OwnedRows; invalidate: () => void; cwd: string };
+/** A transcript row reuses its owned components, but only while the capture still exists. */
+export function ownedRows(run: CapturedRun, state: object): OwnedRows {
+  const byRow = rowsByCapture.get(run) ?? new WeakMap<object, OwnedRows>();
+  rowsByCapture.set(run, byRow);
+  const rows = byRow.get(state) ?? new Map<string, OwnedRow>();
+  byRow.set(state, rows);
+  return rows;
+}
 
 /** The owner's renderers, marking the row fallen back when one throws; Pi would otherwise swallow the throw and draw its own fallback. */
 function guarded(renderers: ToolRenderers, row: OwnedRow): ToolRenderers {
@@ -32,23 +49,33 @@ function guarded(renderers: ToolRenderers, row: OwnedRow): ToolRenderers {
 
 /** One captured call through Pi's own tool row with its owner's renderers, kept per key so redraws reuse it.
  * Undefined for a call the owner cannot draw truthfully (cancelled, or finished without a captured result) and for a row that fell back. */
-function ownedChild(call: CapturedCall, renderers: ToolRenderers, expanded: boolean, draw: Draw, key: string): ToolExecutionComponent | undefined {
+function ownedChild(call: CapturedCall, renderers: ToolRenderers, expanded: boolean, { rows, colors, now, invalidate, cwd }: Draw, key: string): OwnedRow | undefined {
   if (call.status === "cancelled" || (call.status !== "running" && !call.result)) return undefined;
-  let row = draw.rows.get(key);
+  const clock = CLOCK_SENSITIVE.has(call.toolName) ? now : undefined;
+  let row = rows.get(key);
   if (!row) {
-    const created: OwnedRow = { quiet: true, failed: false };
-    // Pi's tool row asks for a repaint from its own setters; forward only the owner's later requests (timers, partial results),
-    // or every first draw would invalidate the Code Mode row it is drawing.
-    const ui = { requestRender: () => { if (!created.quiet) draw.invalidate(); } } as unknown as TUI;
-    draw.rows.set(key, created);
-    created.component = new ToolExecutionComponent(call.toolName, call.toolCallId, call.args, { showImages: false, outputPad: 0 }, guarded(renderers, created), ui, draw.cwd);
+    const created: OwnedRow = { quiet: true, failed: false, colors, now: clock };
+    // Pi's setters ask for a repaint; forward only the owner's later requests or the row would invalidate itself while drawing.
+    const ui = { requestRender: () => {
+      created.header = undefined;
+      if (!created.quiet) invalidate();
+    } } as unknown as TUI;
+    rows.set(key, created);
+    created.component = new ToolExecutionComponent(call.toolName, call.toolCallId, call.args, { showImages: false, outputPad: 0 }, guarded(renderers, created), ui, cwd);
     created.component.setArgsComplete();
     created.component.markExecutionStarted();
     row = created;
   }
   if (row.failed) return undefined;
   row.quiet = true;
+  if (row.colors !== colors || row.now !== clock) {
+    row.colors = colors;
+    row.now = clock;
+    row.header = undefined;
+    row.component!.invalidate();
+  }
   if (call.result && row.result !== call.result) {
+    row.header = undefined;
     row.component!.updateResult({ ...call.result, isError: call.status === "error", durationMs: call.durationMs }, call.status === "running");
     row.result = call.result;
   }
@@ -57,33 +84,34 @@ function ownedChild(call: CapturedCall, renderers: ToolRenderers, expanded: bool
     row.expanded = expanded;
   }
   row.quiet = false;
-  return row.failed ? undefined : row.component;
+  return row.failed ? undefined : row;
 }
 
-/** A nested call's rows drawn by its owner, exactly as its direct row; a collapsed toggle keeps only its header line.
- * Undefined when the call keeps today's row; a throwing owner falls back once and is not retried. Never throws. */
+function collapsedHeader(row: OwnedRow, width: number, expandedLines: readonly string[]): Header {
+  if (row.header?.width === width) return row.header;
+  const line = row.component!.render(width).find(line => line.trim()) ?? "";
+  // Only a clipped header needs a second width: bound the unwrapped text by the rows it already fits into.
+  const full = line && line !== expandedLines[1]
+    ? row.component!.render((width + 1) * expandedLines.length).find(line => line.trim()) ?? ""
+    : line;
+  return row.header = { width, line, expandedLineCount: full === line ? 1 : wrapTextWithAnsi(full, width).length };
+}
+
+/** Draw the owner's rows, clipping toggle headers while keeping the expanded body. A throwing owner falls back once. */
 export function ownedLines(call: CapturedCall, renderers: ToolRenderers, expanded: boolean, draw: Draw, width: number): readonly string[] | undefined {
   if (renderers.renderShell !== "self") return undefined;
   try {
-    const lines = ownedChild(call, renderers, expanded, draw, call.toolCallId)?.render(width);
-    if (!lines || expanded || !TOGGLES.has(call.toolName)) return lines;
-    return ["", lines.find(line => line.trim()) ?? ""];
+    const lines = ownedChild(call, renderers, expanded, draw, call.toolCallId)?.component?.render(width);
+    if (!lines || !TOGGLES.has(call.toolName)) return lines;
+    if (!expanded) return ["", lines.find(line => line.trim()) ?? ""];
+    if (lines.length <= 2) return lines;
+    const headerRow = ownedChild(call, renderers, false, draw, `${call.toolCallId}#header`);
+    if (!headerRow) throw new Error("Owned toggle header renderer failed");
+    const header = collapsedHeader(headerRow, width, lines);
+    if (!header.line || header.line === lines[1]) return lines;
+    return ["", header.line, ...lines.slice(1 + header.expandedLineCount)];
   } catch {
     draw.rows.set(call.toolCallId, { quiet: false, failed: true });
     return undefined;
-  }
-}
-
-/** Owned rows must recolor when Pi invalidates the Code Mode row after a theme change. Any other invalidation (a full redraw)
- * keeps their drawn rows, which change only with their own state, set through ownedChild. */
-export function refreshOwned(rows: OwnedRows, theme: Theme): void {
-  const colors = OWNER_COLORS.map(color => theme.fg(color, "")).join("");
-  if (rows.colors === colors) return;
-  rows.colors = colors;
-  for (const row of rows.values()) {
-    if (!row.component || row.failed) continue;
-    row.quiet = true;
-    row.component.invalidate();
-    row.quiet = false;
   }
 }
