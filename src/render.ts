@@ -126,7 +126,7 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
     }
     const completed = options.expanded && !options.isPartial && !context.isError;
     const fullOutputPath = details?.fullOutputPath;
-    if (run) refreshOwned(state.owned, theme);
+    if (run) refreshOwned(state.owned ??= new Map(), theme);
     const draw = new Lines(width => {
       const calls = run?.calls ?? details?.calls ?? [];
       const failures = calls.filter(call => call.status === "error").length;

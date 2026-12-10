@@ -76,8 +76,7 @@ export function ownedLines(call: CapturedCall, renderers: ToolRenderers, expande
 
 /** Owned rows must recolor when Pi invalidates the Code Mode row after a theme change. Any other invalidation (a full redraw)
  * keeps their drawn rows, which change only with their own state, set through ownedChild. */
-export function refreshOwned(rows: OwnedRows | undefined, theme: Theme): void {
-  if (!rows) return;
+export function refreshOwned(rows: OwnedRows, theme: Theme): void {
   const colors = OWNER_COLORS.map(color => theme.fg(color, "")).join("");
   if (rows.colors === colors) return;
   rows.colors = colors;
