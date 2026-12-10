@@ -5,6 +5,7 @@ import { createCodemodeRenderers } from "./src/render.ts";
 import { javascriptPreview } from "./src/renderers/code-preview.ts";
 import { INTENT_GUIDELINE } from "./src/intent.ts";
 import { codemodeCallIds, createPreviewWindow } from "./src/previews.ts";
+import { RENDERERS_CHANNEL, type RenderersRequest } from "./src/renderers/owned.ts";
 
 type RenderContext = Parameters<NonNullable<ToolRenderers["renderCall"]>>[2];
 
@@ -29,6 +30,12 @@ export default async function (pi: ExtensionAPI): Promise<void> {
   pi.on("session_tree", clear);
   pi.on("session_shutdown", clear);
   const previews = createPreviewWindow();
+  // The extension that registered a nested tool answers synchronously with its definition, so the nested call draws like its direct row.
+  const lookupRenderers = (toolName: string): ToolRenderers | undefined => {
+    const request: RenderersRequest = { toolName };
+    pi.events.emit(RENDERERS_CHANNEL, request);
+    return request.renderers;
+  };
   const syncPreviews = (_event: unknown, context: ExtensionContext): void => previews.sync(codemodeCallIds(context.sessionManager.buildContextEntries()));
   pi.on("session_start", syncPreviews);
   pi.on("session_tree", syncPreviews);
@@ -39,7 +46,7 @@ export default async function (pi: ExtensionAPI): Promise<void> {
   pi.registerToolRenderer((name, next) => {
     const original = next();
     if (name !== "codemode" || !original) return original;
-    const renderers = createCodemodeRenderers(rootToolCallId => store.get(rootToolCallId), original, highlighter.highlight, previews);
+    const renderers = createCodemodeRenderers(rootToolCallId => store.get(rootToolCallId), original, highlighter.highlight, previews, lookupRenderers);
     return {
       ...renderers,
       renderCall(args, theme, context) {

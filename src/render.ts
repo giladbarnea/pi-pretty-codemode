@@ -2,6 +2,7 @@ import { highlightCode, type CodemodeToolDetails, type ThemeColor, type ToolRend
 import { Box, getCapabilities, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import type { CapturedCall, CreateCodemodeRenderers } from "./contract.ts";
 import { renderChild } from "./renderers/children.ts";
+import { ownedLines, refreshOwned, type OwnedRows } from "./renderers/owned.ts";
 import { commandMemo, displayColors, type CommandMemo } from "./renderers/bash.ts";
 import { intentFromCode } from "./intent.ts";
 import { box, displayText, KeptLines, Lines, styledOutput, textOutput, type RowMemo } from "./renderers/layout.ts";
@@ -12,6 +13,8 @@ const SCRIPT_HEADER = /^Script (completed|failed)\nWall time [\d.]+ seconds\nOut
 const SCRIPT_ERROR = "Script error:\n";
 const SAVED_RESULT_COLORS = ["toolOutput", "dim", "success", "warning", "error"] as const;
 const COUNT_COLORS: Record<CapturedCall["status"], ThemeColor> = { ok: "muted", running: "warning", cancelled: "warning", error: "error" };
+/** Nested tools Pretty Codemode designs itself; every other nested call may be drawn by the extension that registered it. */
+const DESIGNED_HERE = new Set(["read", "edit", "write", "bash"]);
 type RenderState = {
   nativeResult?: ReturnType<NonNullable<ToolRenderers["renderResult"]>>;
   startedAt?: number;
@@ -22,6 +25,7 @@ type RenderState = {
   javascriptRows?: RowMemo;
   javascriptColors?: { source: string; colors: string; lines: readonly string[] };
   errorLine?: (output: string) => string;
+  owned?: OwnedRows;
 };
 
 /** A failed script's first error line: the first line after Pi's last "Script error:" heading, else of the whole output.
@@ -50,7 +54,7 @@ function padded(component: Component, outputPad: number): Component {
   return container;
 }
 
-export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, original, highlightBash, previews) => ({
+export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, original, highlightBash, previews, lookupRenderers) => ({
   ...original,
   renderShell: "self",
   renderCall(args, theme, context) {
@@ -122,6 +126,7 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
     }
     const completed = options.expanded && !options.isPartial && !context.isError;
     const fullOutputPath = details?.fullOutputPath;
+    if (run) refreshOwned(state.owned);
     const draw = new Lines(width => {
       const calls = run?.calls ?? details?.calls ?? [];
       const failures = calls.filter(call => call.status === "error").length;
@@ -129,7 +134,11 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
       const rows: string[] = ["", theme.fg("muted", theme.bold(`Nested tools · ${summary}`))];
       if (run) {
         const commands = commandMemo(state.commands ??= new Map(), theme, highlightBash, completed);
-        for (const call of run.calls) rows.push("", ...renderChild(call, theme, options.expanded, commands).render(width));
+        const owned = { rows: state.owned ??= new Map(), invalidate: context.invalidate, cwd: context.cwd, theme };
+        for (const call of run.calls) {
+          const renderers = DESIGNED_HERE.has(call.toolName) ? undefined : lookupRenderers(call.toolName);
+          rows.push(...(renderers && ownedLines(call, renderers, options.expanded, owned, width)) || ["", ...renderChild(call, theme, options.expanded, commands).render(width)]);
+        }
       } else {
         // Reuse Pi's saved summaries and image indicators, but not its script output or timer.
         const savedCalls = (details?.calls ?? []).map(call => ({

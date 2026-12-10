@@ -24,7 +24,7 @@ const result = {
 function component(code: string, complete = true): ToolExecutionComponent {
   const previews = createPreviewWindow();
   previews.add("intent");
-  const renderers = createCodemodeRenderers(() => undefined, codemodeRenderers, highlighter.highlight, previews);
+  const renderers = createCodemodeRenderers(() => undefined, codemodeRenderers, highlighter.highlight, previews, () => undefined);
   const view = new ToolExecutionComponent("codemode", "intent", { code }, { showImages: false }, renderers, { requestRender() {} } as TUI, "/tmp");
   if (complete) view.setArgsComplete();
   return view;
