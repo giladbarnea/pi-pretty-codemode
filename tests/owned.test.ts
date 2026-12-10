@@ -366,6 +366,36 @@ test("evicting a capture releases owned child results even when its transcript r
   assert.ok(!nested(rows[0]!.render(100)).some(line => line.includes("Context Meter")), "the kept transcript row still draws its saved fallback");
 });
 
+test("resizing an evicted mixed row without invalidation keeps both saved calls", async () => {
+  const { emit, renderers } = await mountCodemode();
+  const root = "mixed";
+  const code = "text('done');";
+  const read = finished("read", "read", { path: "review.txt" }, "read result");
+  const calls = [METER, read];
+  const final = { ...result("done"), details: { calls: calls.map(call => ({ id: call.toolCallId, name: call.toolName, args: JSON.stringify(call.args), status: "ok" })) }, isError: false };
+  emit({ type: "tool_execution_start", toolCallId: root, toolName: "codemode", args: { code } });
+  for (const call of calls) {
+    emit({ type: "tool_execution_start", toolCallId: call.toolCallId, parentToolCallId: root, toolName: call.toolName, args: call.args });
+    emit({ type: "tool_execution_end", toolCallId: call.toolCallId, toolName: call.toolName, result: call.result, isError: false });
+  }
+  emit({ type: "tool_execution_end", toolCallId: root, toolName: "codemode", result: final, isError: false });
+  const row = new ToolExecutionComponent("codemode", root, { code }, { showImages: false }, renderers, { requestRender() {} } as unknown as TUI, "/tmp");
+  row.updateResult(final, false);
+  row.setExpanded(true);
+  const initial = nested(row.render(100)).join("\n");
+  assert.match(initial, /Context Meter/);
+  assert.match(initial, /Read review\.txt/);
+
+  for (let index = 0; index < 32; index++) {
+    emit({ type: "tool_execution_start", toolCallId: `newer-${index}`, toolName: "codemode", args: { code } });
+  }
+  const resized = row.render(46);
+  assert.match(plain(resized).join("\n"), /Nested tools · 2 calls/);
+  const saved = nested(resized).join("\n");
+  assert.match(saved, /\bcontext_meter\b/);
+  assert.match(saved, /\bread\b[^\n]*review\.txt/);
+});
+
 test("256 captured calls under collapsed rows with an intent make no owner renderer calls", () => {
   const calls = Array.from({ length: 256 }, (_, index) => ({ ...[SEND, EDIT, METER][index % 3]!, toolCallId: `call-${index}` }));
   ownerCalls = 0;

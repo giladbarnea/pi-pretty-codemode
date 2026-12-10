@@ -130,7 +130,7 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
     const draw = new Lines(width => {
       const captured = getRun(context.toolCallId);
       if (captured) displayedCoreCalls = captured.calls.filter(call => DESIGNED_HERE.has(call.toolName));
-      const liveCalls = captured?.calls ?? (displayedCoreCalls.length ? displayedCoreCalls : undefined);
+      const liveCalls = captured?.calls ?? (details?.calls === undefined && displayedCoreCalls.length ? displayedCoreCalls : undefined);
       const calls = liveCalls ?? details?.calls ?? [];
       const failures = calls.filter(call => call.status === "error").length;
       const summary = `${calls.length} call${calls.length === 1 ? "" : "s"}${failures ? ` · ${failures} failed` : ""}`;
