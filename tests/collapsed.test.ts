@@ -76,7 +76,7 @@ const ui = { requestRender() {} } as TUI;
 function component({ run, result, partial = false }: State, expanded = false): ToolExecutionComponent {
   const previews = createPreviewWindow();
   previews.add("root");
-  const renderers = createCodemodeRenderers(() => run, codemodeRenderers, highlighter.highlight, previews);
+  const renderers = createCodemodeRenderers(() => run, codemodeRenderers, highlighter.highlight, previews, () => undefined);
   const view = new ToolExecutionComponent("codemode", "root", { code: CODE }, { showImages: false }, renderers, ui, "/tmp");
   view.setArgsComplete();
   view.markExecutionStarted();

@@ -36,7 +36,7 @@ const calls: CapturedCall[] = fixture.nested.map(event => ({
 function view(run: CapturedRun | undefined | (() => CapturedRun | undefined), result = fixture.root, expanded = true): ToolExecutionComponent {
   const previews = createPreviewWindow();
   previews.add(result.toolCallId);
-  const renderers = createCodemodeRenderers(typeof run === "function" ? run : () => run, codemodeRenderers, highlighter.highlight, previews);
+  const renderers = createCodemodeRenderers(typeof run === "function" ? run : () => run, codemodeRenderers, highlighter.highlight, previews, () => undefined);
   const component = new ToolExecutionComponent("codemode", result.toolCallId, { code: fixture.script.replace(/^\/\/ intent:.*\n/, "") }, { showImages: false }, renderers, { requestRender() {} } as TUI, "/tmp");
   component.setArgsComplete();
   component.updateResult(result);

@@ -32,4 +32,5 @@ export type CreateCodemodeRenderers = (
   original: ToolRenderers,
   highlightBash: BashHighlighter["highlight"],
   previews: PreviewWindow,
+  lookupRenderers: (toolName: string) => ToolRenderers | undefined,
 ) => ToolRenderers;

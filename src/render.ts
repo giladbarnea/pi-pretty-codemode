@@ -2,6 +2,7 @@ import { highlightCode, type CodemodeToolDetails, type ThemeColor, type ToolRend
 import { Box, getCapabilities, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import type { CapturedCall, CreateCodemodeRenderers } from "./contract.ts";
 import { renderChild } from "./renderers/children.ts";
+import { ownedLines, ownedRows } from "./renderers/owned.ts";
 import { commandMemo, displayColors, type CommandMemo } from "./renderers/bash.ts";
 import { intentFromCode } from "./intent.ts";
 import { box, displayText, KeptLines, Lines, styledOutput, textOutput, type RowMemo } from "./renderers/layout.ts";
@@ -12,6 +13,8 @@ const SCRIPT_HEADER = /^Script (completed|failed)\nWall time [\d.]+ seconds\nOut
 const SCRIPT_ERROR = "Script error:\n";
 const SAVED_RESULT_COLORS = ["toolOutput", "dim", "success", "warning", "error"] as const;
 const COUNT_COLORS: Record<CapturedCall["status"], ThemeColor> = { ok: "muted", running: "warning", cancelled: "warning", error: "error" };
+/** Nested tools Pretty Codemode designs itself; every other nested call may be drawn by the extension that registered it. */
+const DESIGNED_HERE = new Set(["read", "edit", "write", "bash"]);
 type RenderState = {
   nativeResult?: ReturnType<NonNullable<ToolRenderers["renderResult"]>>;
   startedAt?: number;
@@ -50,7 +53,7 @@ function padded(component: Component, outputPad: number): Component {
   return container;
 }
 
-export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, original, highlightBash, previews) => ({
+export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, original, highlightBash, previews, lookupRenderers) => ({
   ...original,
   renderShell: "self",
   renderCall(args, theme, context) {
@@ -122,14 +125,23 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
     }
     const completed = options.expanded && !options.isPartial && !context.isError;
     const fullOutputPath = details?.fullOutputPath;
+    // A displayed core child must still survive a resize while the old transcript is being torn down.
+    let displayedCoreCalls: readonly CapturedCall[] = [];
     const draw = new Lines(width => {
-      const calls = run?.calls ?? details?.calls ?? [];
+      const captured = getRun(context.toolCallId);
+      if (captured) displayedCoreCalls = captured.calls.filter(call => DESIGNED_HERE.has(call.toolName));
+      const liveCalls = captured?.calls ?? (details?.calls === undefined && displayedCoreCalls.length ? displayedCoreCalls : undefined);
+      const calls = liveCalls ?? details?.calls ?? [];
       const failures = calls.filter(call => call.status === "error").length;
       const summary = `${calls.length} call${calls.length === 1 ? "" : "s"}${failures ? ` · ${failures} failed` : ""}`;
       const rows: string[] = ["", theme.fg("muted", theme.bold(`Nested tools · ${summary}`))];
-      if (run) {
+      if (liveCalls) {
         const commands = commandMemo(state.commands ??= new Map(), theme, highlightBash, completed);
-        for (const call of run.calls) rows.push("", ...renderChild(call, theme, options.expanded, commands).render(width));
+        const owned = captured && { rows: ownedRows(captured, state), colors: theme.colors, now: Date.now(), invalidate: context.invalidate, cwd: context.cwd };
+        for (const call of liveCalls) {
+          const renderers = DESIGNED_HERE.has(call.toolName) ? undefined : lookupRenderers(call.toolName);
+          rows.push(...(owned && renderers && ownedLines(call, renderers, options.expanded, owned, width)) || ["", ...renderChild(call, theme, options.expanded, commands).render(width)]);
+        }
       } else {
         // Reuse Pi's saved summaries and image indicators, but not its script output or timer.
         const savedCalls = (details?.calls ?? []).map(call => ({
@@ -152,7 +164,7 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
           return part.json ? highlightCode(text, "json").join("\n") : styledOutput(index === preview.length - 1 ? text.trimEnd() : text, theme);
         }).join("\n")
         : styledOutput(output, theme, context.isError);
-      if (run?.incomplete) rows.push(...wrapTextWithAnsi(theme.fg("warning", "Nested call capture is incomplete or truncated"), width));
+      if (captured?.incomplete) rows.push(...wrapTextWithAnsi(theme.fg("warning", "Nested call capture is incomplete or truncated"), width));
       rows.push("", theme.fg("muted", theme.bold("Script output")));
       const innerWidth = Math.max(1, width - 4);
       const outputRows = styled.split("\n").flatMap(line => wrapTextWithAnsi(line || " ", innerWidth));
