@@ -1,6 +1,6 @@
 {
   "name": "@giladbarnea/pi-pretty-codemode",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "Intent summaries and syntax-highlighted nested tool results for Pi Code Mode.",
   "type": "module",
   "license": "MIT",
