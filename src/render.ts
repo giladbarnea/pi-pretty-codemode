@@ -134,7 +134,7 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
       const rows: string[] = ["", theme.fg("muted", theme.bold(`Nested tools · ${summary}`))];
       if (run) {
         const commands = commandMemo(state.commands ??= new Map(), theme, highlightBash, completed);
-        const owned = { rows: state.owned ??= new Map(), invalidate: context.invalidate, cwd: context.cwd, theme };
+        const owned = { rows: state.owned ??= new Map(), invalidate: context.invalidate, cwd: context.cwd };
         for (const call of run.calls) {
           const renderers = DESIGNED_HERE.has(call.toolName) ? undefined : lookupRenderers(call.toolName);
           rows.push(...(renderers && ownedLines(call, renderers, options.expanded, owned, width)) || ["", ...renderChild(call, theme, options.expanded, commands).render(width)]);

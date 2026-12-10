@@ -8,7 +8,7 @@ import prettyCodemode from "../index.ts";
 import type { CapturedCall, CapturedRun } from "../src/contract.ts";
 import { createCodemodeRenderers } from "../src/render.ts";
 import { createPreviewWindow } from "../src/previews.ts";
-import { headerRowCount, RENDERERS_CHANNEL, type RenderersRequest } from "../src/renderers/owned.ts";
+import { RENDERERS_CHANNEL, type RenderersRequest } from "../src/renderers/owned.ts";
 
 const packageRoot = new URL("./", import.meta.resolve("@earendil-works/pi-coding-agent"));
 const { codemodeRenderers }: { codemodeRenderers: ToolRenderers } = await import(new URL("extensions/codemode/renderer.js", packageRoot).href);
@@ -42,7 +42,7 @@ function teamSend(roster: string[]): ToolRenderers {
   } as ToolRenderers;
 }
 
-/** A Self Edit-like owner: the label while it runs, then a header and table rows, or the red label and its error. */
+/** A Self Edit-like owner: the label while it runs, then a header and its table behind a faint rule, or the red label and its error. */
 function statsTool(label: string): ToolRenderers {
   const head = (theme: Theme, color: "accent" | "error" | "warning"): string => `${theme.fg(color, "● ")}${theme.fg("text", theme.bold(label))}`;
   return {
@@ -51,7 +51,7 @@ function statsTool(label: string): ToolRenderers {
     renderResult: counted((result: Result, options: Options, theme: Theme, context: Context) => {
       const [first, ...rest] = textOf(result).split("\n");
       if (context.isError) return rows([`${head(theme, "error")} · ${theme.fg("error", first!)}`, ...(options.expanded ? rest.map(line => `  ${theme.fg("error", line)}`) : [])], options.expanded);
-      return rows([`${head(theme, "accent")} · ${first}`, ...rest.map(line => theme.fg("toolOutput", line))], options.expanded);
+      return rows([`${head(theme, "accent")} · ${first}`, ...rest.map(line => `${theme.fg("borderMuted", "│")} ${theme.fg("toolOutput", line)}`)], options.expanded);
     }),
   } as ToolRenderers;
 }
@@ -122,21 +122,20 @@ test("a nested Team call draws its owner's rows, exactly as its direct row does,
   assert.doesNotMatch(shown.join("\n"), /team_send_message \{/, "an answered lookup must replace today's name and JSON row");
 });
 
-test("an expanded toggle draws the owner's header, then its body 2 columns in behind a faint rule", () => {
+test("an expanded toggle is its direct row: the header, then the table behind the owner's faint rule, drawn once", () => {
+  for (const width of [100, 46]) {
+    const lines = codemodeRow({ calls: [EDIT], incomplete: false }, byOwner).render(width);
+    const direct = new ToolExecutionComponent("edit_context", "direct", EDIT.args, { showImages: false, outputPad: 0 }, owners.edit_context, { requestRender() {} } as unknown as TUI, "/tmp");
+    direct.updateResult({ ...EDIT.result!, isError: false, durationMs: 300 }, false);
+    direct.setExpanded(true);
+    const directRows = plain(direct.render(width - 2)).map(line => line.trimEnd());
+    assert.deepEqual(nested(lines).slice(0, directRows.length), directRows, `at ${width}, the nested rows must be the direct row's rows`);
+  }
   const lines = codemodeRow({ calls: [EDIT], incomplete: false }, byOwner).render(100);
   assert.deepEqual(nested(lines).slice(0, 5), ["", "● Edit Context · dry run · 6 entries changed", "│ change        count  alone, est.", "│ fold          1      ~3.9k", "│ dropThinking  1      ~21"]);
-  const theme = themeModule.theme;
   const rule = lines.find(line => stripVTControlCharacters(line).includes("│ fold"))!;
-  assert.ok(rule.includes(theme.fg("borderMuted", "│")), `the rule must be borderMuted: ${JSON.stringify(rule)}`);
-});
-
-test("a wrapped toggle header is not repeated in the body, and a clipped one keeps its rows out of the body too", () => {
-  const long = finished("long", "edit_context", {}, `dry run · ${"many words here ".repeat(8).trim()}\nchange  count\nfold    1`);
-  for (const width of [100, 46]) {
-    const shown = nested(codemodeRow({ calls: [long], incomplete: false }, byOwner).render(width));
-    assert.ok(shown[1]!.startsWith("● Edit Context · dry run · many") && shown[1]!.endsWith("…"), `the header is one clipped row at ${width}: ${shown[1]}`);
-    assert.deepEqual(shown.slice(2, 4), ["│ change  count", "│ fold    1"], `the body starts after the header's wrapped rows at ${width}`);
-  }
+  assert.ok(rule.includes(themeModule.theme.fg("borderMuted", "│")), `the rule must be borderMuted: ${JSON.stringify(rule)}`);
+  assert.ok(!nested(lines).some(line => line.startsWith("│ │")), "Code Mode must not add a second rule");
 });
 
 test("a collapsed Code Mode row without an intent shows each toggle's header line only", () => {
@@ -149,9 +148,10 @@ test("Context Meter nested is one line: its full form at 100 columns and its own
   assert.deepEqual(nested(codemodeRow({ calls: [METER], incomplete: false }, byOwner).render(46)), ["", "● 2% used · 267k left", ""]);
 });
 
-test("an expanded toggle's error shows its first line in the header and the rest behind the rule", () => {
+test("an expanded toggle's error is its direct look C row: the first line in the header, the rest 2 columns in", () => {
   const failed = finished("failed", "edit_context", {}, "No edits applied\nbecause call x would lose its result", { status: "error" });
-  assert.deepEqual(nested(codemodeRow({ calls: [failed], incomplete: false }, byOwner).render(100)).slice(1, 3), ["● Edit Context · No edits applied", "│   because call x would lose its result"]);
+  assert.deepEqual(nested(codemodeRow({ calls: [failed], incomplete: false }, byOwner).render(100)).slice(1, 3), ["● Edit Context · No edits applied", "  because call x would lose its result"]);
+  assert.deepEqual(nested(codemodeRow({ calls: [failed], incomplete: false }, byOwner, { expanded: false }).render(100)).filter(line => line), ["● Edit Context · No edits applied"]);
 });
 
 const FALLBACKS: Record<string, [CapturedRun | undefined, (toolName: string) => ToolRenderers | undefined]> = {
@@ -272,10 +272,4 @@ test("256 captured calls under collapsed rows with an intent make no owner rende
   }
   assert.equal(ownerCalls, 0);
   assert.equal(lookups, 0);
-});
-
-test("headerRowCount counts the rows a header's text spans, ignoring styling, spaces and a clipping ellipsis", () => {
-  assert.equal(headerRowCount("● Edit Context · dry run · 6 entries…", ["● Edit Context · dry run ·", "6 entries changed", "change  count"]), 2);
-  assert.equal(headerRowCount("\x1b[1m● Context Meter\x1b[22m  2% used", ["● Context Meter ━━━━  2% used · 267k left"]), 1);
-  assert.equal(headerRowCount("● A", []), 0);
 });
