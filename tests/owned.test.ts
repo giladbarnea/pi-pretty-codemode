@@ -241,6 +241,10 @@ test("a second draw at the same width makes no owner renderer calls, and the fir
   ownerCalls = 0;
   row.render(100);
   assert.equal(ownerCalls, 0);
+  row.invalidate();
+  const redrawn = row.render(100);
+  assert.equal(ownerCalls, 0, "a full redraw without a theme change must reuse the owned rows");
+  assert.deepEqual(redrawn, codemodeRow({ calls: [SEND, EDIT, METER], incomplete: false }, byOwner).render(100), "and still match a fresh render");
 });
 
 test("a running child's newer partial result redraws, and an owner's own repaint request reaches the Code Mode row", () => {

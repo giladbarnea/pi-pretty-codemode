@@ -1,4 +1,4 @@
-import { ToolExecutionComponent, type ToolRenderers } from "@earendil-works/pi-coding-agent";
+import { ToolExecutionComponent, type Theme, type ThemeColor, type ToolRenderers } from "@earendil-works/pi-coding-agent";
 import type { Component, TUI } from "@earendil-works/pi-tui";
 import type { CapturedCall } from "../contract.ts";
 
@@ -9,9 +9,12 @@ export type RenderersRequest = { toolName: string; renderers?: ToolRenderers };
 /** Tools drawn as a toggle: collapsed, only the owner's header line; expanded, its direct row, whose body sits behind the owner's faint rule (Gilad, Dec 9). */
 const TOGGLES = new Set(["context_outline", "context_read", "edit_context", "context_meter"]);
 
+/** The foreground tokens owners draw with; any theme switch moves some of them. */
+const OWNER_COLORS: readonly ThemeColor[] = ["accent", "border", "borderAccent", "borderMuted", "success", "error", "warning", "muted", "dim", "text", "toolTitle", "toolOutput", "mdCode", "mdQuote", "mdLink"];
+
 type OwnedRow = { component?: ToolExecutionComponent; result?: unknown; expanded?: boolean; quiet: boolean; failed: boolean };
 /** Owned rows of one Code Mode row, per nested call, kept in that row's renderer state. */
-export type OwnedRows = Map<string, OwnedRow>;
+export type OwnedRows = Map<string, OwnedRow> & { colors?: string };
 type Draw = { rows: OwnedRows; invalidate: () => void; cwd: string };
 
 /** The owner's renderers, marking the row fallen back when one throws; Pi would otherwise swallow the throw and draw its own fallback. */
@@ -59,7 +62,7 @@ function ownedChild(call: CapturedCall, renderers: ToolRenderers, expanded: bool
 
 /** A nested call's rows drawn by its owner, exactly as its direct row; a collapsed toggle keeps only its header line.
  * Undefined when the call keeps today's row; a throwing owner falls back once and is not retried. Never throws. */
-export function ownedLines(call: CapturedCall, renderers: ToolRenderers, expanded: boolean, draw: Draw, width: number): string[] | undefined {
+export function ownedLines(call: CapturedCall, renderers: ToolRenderers, expanded: boolean, draw: Draw, width: number): readonly string[] | undefined {
   if (renderers.renderShell !== "self") return undefined;
   try {
     const lines = ownedChild(call, renderers, expanded, draw, call.toolCallId)?.render(width);
@@ -71,9 +74,14 @@ export function ownedLines(call: CapturedCall, renderers: ToolRenderers, expande
   }
 }
 
-/** Pi re-runs a row's renderers on invalidation (theme change, full redraw); owned rows must redraw with it, not keep old colors. */
-export function refreshOwned(rows: OwnedRows | undefined): void {
-  for (const row of rows?.values() ?? []) {
+/** Owned rows must recolor when Pi invalidates the Code Mode row after a theme change. Any other invalidation (a full redraw)
+ * keeps their drawn rows, which change only with their own state, set through ownedChild. */
+export function refreshOwned(rows: OwnedRows | undefined, theme: Theme): void {
+  if (!rows) return;
+  const colors = OWNER_COLORS.map(color => theme.fg(color, "")).join("");
+  if (rows.colors === colors) return;
+  rows.colors = colors;
+  for (const row of rows.values()) {
     if (!row.component || row.failed) continue;
     row.quiet = true;
     row.component.invalidate();
