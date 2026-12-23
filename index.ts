@@ -36,13 +36,18 @@ export default async function (pi: ExtensionAPI): Promise<void> {
     pi.events.emit(RENDERERS_CHANNEL, request);
     return request.renderers;
   };
-  const syncPreviews = (_event: unknown, context: ExtensionContext): void => previews.sync(codemodeCallIds(context.sessionManager.buildContextEntries()));
+  const syncPreviews = (_event: unknown, context: ExtensionContext): void => {
+    const entries = context.sessionManager.buildContextEntries();
+    previews.sync(codemodeCallIds(entries), entries);
+  };
   pi.on("session_start", syncPreviews);
   pi.on("session_tree", syncPreviews);
   pi.on("session_compact", syncPreviews);
   pi.on("tool_execution_start", event => {
     if (!event.parentToolCallId && event.toolName === "codemode") previews.add(event.toolCallId);
   });
+  // Pi puts the record of a script's nested calls on its result message.
+  pi.on("message_end", event => previews.record(event.message));
   pi.registerToolRenderer((name, next) => {
     const original = next();
     if (name !== "codemode" || !original) return original;

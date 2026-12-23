@@ -18,9 +18,18 @@ import time
 CHECKOUT = Path(__file__).resolve().parents[1]
 ANSI = re.compile(r"\x1b\[[0-9;:]*m")
 MARKER = "HISTORY FIXTURE DONE"
+CLONED = "Cloned to new session"
 PREVIEW = 'text({ savedResult: 42, ok: true });'
 JSON_ROW = '"savedResult": 42,'
 BLOCKED = "Fixture policy blocked Code Mode"
+# What an old row shows of its nested calls. Pi's record has their arguments but not their results.
+SAVED_LOOKS = (
+    "Bash preview", "printf -- -result", "output not saved",
+    "✓ Write tax.ts", "1 │ export const TAX = 0.18;", '2 │ export const NAME = "vat";',
+    "✓ Read tax.ts", "result not saved",
+    "✓ Edit tax.ts", "-  TAX = 0.18", "+  TAX = 0.17",
+    '✓ write {"path":"large.txt","content":"large large',
+)
 
 
 def reproduce(mode: str, evidence: Path | None) -> None:
@@ -73,7 +82,7 @@ def reproduce(mode: str, evidence: Path | None) -> None:
             return plain
 
         def start(name: str, *arguments: str) -> None:
-            tmux("new-session", "-ds", name, "-x", "111", "-y", "120", "-c", str(root / "cwd"),
+            tmux("new-session", "-ds", name, "-x", "111", "-y", "600", "-c", str(root / "cwd"),
                  shlex.join([*cli, *arguments]))
             tmux("set-option", "-t", name, "status", "off")
             tmux("set-option", "-t", f"{name}:0", "remain-on-exit", "on")
@@ -96,6 +105,14 @@ def reproduce(mode: str, evidence: Path | None) -> None:
                 assert saved_result["content"][-1] == {"type": "text", "text": result_text}, f"{call_id}: tool result text changed"
                 if call_id == "saved-blocked":
                     assert saved_result["isError"] and saved_result["details"] == {}, f"expected Pi's persisted pre-execution failure: {saved_result!r}"
+            # Newer scripts release the first captures; two presses redraw every row.
+            tmux("send-keys", "-t", "fixture", "Run newer scripts.", "Enter")
+            wait_for("NEWER SCRIPTS DONE")
+            tmux("send-keys", "-t", "fixture", "C-o")
+            wait_for("Newer script 32", "Tool output: collapsed")
+            tmux("send-keys", "-t", "fixture", "C-o")
+            pushed_out = capture("pushed-out", "text(32);", MARKER)
+            original_bytes = saved_session.read_bytes()
             tmux("send-keys", "-t", "fixture", "/reload", "Enter")
             reloaded = capture("reload", "Reloaded keybindings", "Print a JSON result", MARKER)
             tmux("rename-session", "-t", "fixture", "reloaded")
@@ -104,20 +121,28 @@ def reproduce(mode: str, evidence: Path | None) -> None:
             tmux("send-keys", "-t", "fixture", "C-o")
             resumed = capture("resume", "Tool output: expanded", "Print a JSON result", MARKER)
             assert original_bytes == saved_session.read_bytes(), "reload and resume must not rewrite the saved session"
+            # /clone draws the copied chat before the extension hears of the session, as /fork and /resume do.
+            tmux("send-keys", "-t", "fixture", "/clone", "Enter")
+            cloned = capture("clone", CLONED, "Print a JSON result", MARKER)
+            tmux("rename-session", "-t", "fixture", "cloned")
+            start("fixture", "--fork", str(saved_session))
+            wait_for(MARKER)
+            tmux("send-keys", "-t", "fixture", "C-o")
+            forked = capture("fork", "Tool output: expanded", "Print a JSON result", MARKER)
         finally:
             tmux("kill-server", check=False)
 
         assert "Script output" in live, "the fixture must show the formatted result while live"
         assert "src/capture.ts:" not in live, "capturing the pre-execution failure must not throw"
         failures: list[str] = []
-        for label, screen in (("reload", reloaded), ("resume", resumed)):
-            markers = ("JavaScript preview", PREVIEW, "Script output", JSON_ROW, '"nested": true', '✓ bash {"command":', BLOCKED)
+        for label, screen in (("pushed-out", pushed_out), ("reload", reloaded), ("resume", resumed), ("clone", cloned), ("fork", forked)):
+            markers = ("JavaScript preview", PREVIEW, "Script output", JSON_ROW, '"nested": true', BLOCKED, *SAVED_LOOKS)
             missing = [marker for marker in markers if marker not in screen]
             if missing:
                 failures.append(f"{label} lost {missing!r}")
             assert "child-result" not in screen, f"Pi {mode} {label} invented unsaved Bash output"
         assert not failures, f"Pi {mode}: {'; '.join(failures)}"
-        print(f"Pi {mode}: formatting and blocked-call error survived /reload and --session; saved bytes unchanged; all three results matched model input")
+        print(f"Pi {mode}: formatting, nested looks and blocked-call error survived 32 newer scripts, /reload, --session, /clone and --fork; saved bytes unchanged; all three results matched model input")
 
 
 if __name__ == "__main__":
