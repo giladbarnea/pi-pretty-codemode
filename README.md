@@ -1,10 +1,21 @@
----
-last_updated: 2026-12-22T18-00
----
+<div align="center">
 
 # Pretty Codemode
 
-Intent summaries and syntax-highlighted nested tool results for Pi Code Mode.
+> **Read the intent. Expand for every result.**
+
+[![Pi extension](https://shieldcn.dev/badge/pi-extension.svg?variant=secondary)](https://github.com/earendil-works/pi)
+[![npm version](https://shieldcn.dev/npm/%40giladbarnea%2Fpi-pretty-codemode.svg?variant=secondary)](https://www.npmjs.com/package/@giladbarnea/pi-pretty-codemode)
+[![CI tests](https://shieldcn.dev/github/ci/giladbarnea/pi-pretty-codemode.svg?workflow=test.yml&branch=main&variant=secondary)](https://github.com/giladbarnea/pi-pretty-codemode/actions/workflows/test.yml)
+[![Pi 1.10 and 1.11](https://shieldcn.dev/badge/Pi-1.10_%7C_1.11.svg?variant=secondary)](https://github.com/earendil-works/pi)
+[![TypeScript](https://shieldcn.dev/badge/typescript.svg?logo=typescript&variant=secondary)](https://www.typescriptlang.org/)
+[![MIT license](https://shieldcn.dev/github/license/giladbarnea/pi-pretty-codemode.svg?variant=secondary)](https://github.com/giladbarnea/pi-pretty-codemode/blob/main/LICENSE)
+
+Pretty Codemode shows the agent's intent, and on expand, the formatted script and what each call returned.
+
+</div>
+
+---
 
 ## Install
 
@@ -12,13 +23,13 @@ Intent summaries and syntax-highlighted nested tool results for Pi Code Mode.
 pi install npm:@giladbarnea/pi-pretty-codemode
 ```
 
-For development, install the local checkout instead. Enable one source, then run `/reload` in existing Pi sessions.
+Pi 1.10 & 1.11 · Node 24+ · zero config.
 
-Requires Node 24+ and supports Pi 1.10.x and 1.11.x.
+---
 
-## One Code Mode display
+## One line per script
 
-Start a script with an intent comment, immediately after `// @options:` when present:
+The agent opens each script with an intent comment, right after `// @options:` when present:
 
 ```js
 // intent: Inspect configuration and check service health
@@ -26,26 +37,56 @@ await Promise.allSettled([
   tools.read({ path: "settings.ts" }),
   tools.bash({ command: "npm test" }),
 ]);
-text({ checked: true });
 ```
 
-The extension adds this convention to the agent's tool guidelines. A completed opening comment appears during input streaming. With an intent, a collapsed call shows a status bullet, its purpose, child-status counts and timing. The bullet is yellow while the script runs and red when the script itself fails; failed child calls are counted in red. A failed script's first error line leads the counts. Expand with Pi's tool-output shortcut, normally Ctrl+O, to see the JavaScript, captured child results and the complete script output. Scripts without an opening intent retain their previews.
+Collapsed, the call is two lines:
 
-Child results come from Pi's real nested execution events and IDs. Reads get source colors, Bash gets command/result boxes, and mutations show captured diff details when available. Nested calls of tools whose extensions share their renderers draw like direct calls while the session is live; saved rows keep Pi's summaries. The script's printed output stays separate. Recognized JSON gets colors, but output text is never matched to a tool by order, filenames or content.
+```text
+● Code Mode Inspect configuration and check service health
+2 tool calls · 2 ok · took 1.4s
+```
 
-Source-provided terminal formatting and control characters are removed for display; the renderer applies its own syntax and diff colors. This does not alter captured or programmatic data.
+- **The agent learns it from Pi:** the extension adds the convention to Code Mode's tool guidelines.
+- **Shows while streaming:** the intent appears as soon as its comment line is complete.
+- **Failures stand out:** a failed script gets a red dot and shows its first error line, with the rest under Ctrl+O.
 
-This extension does not replace tool definitions, execution or model-visible results. Write diffs use details supplied by an installed mutation renderer, such as Kendex. Without those details, the actual write result remains visible. Nested Bash commands use pi-pretty-bash's shared tree-sitter highlighter with Pi theme colors, the same as direct Bash: quoted heredocs labelled with a language get that language's colors, and commands over its size budget stay plain and complete.
+---
 
-## Current limits
+## Expand to see everything
 
-- Captures live in memory for the latest 32 Code Mode runs, up to 256 child calls per run. These limits count records, not payload bytes.
-- Reload, session changes and tree navigation clear live captures. Expanded history still shows the formatted Script output box and Pi's saved nested-call summaries. Pi does not save nested tool output, so that output is only available from live captures.
-- Nested images show a placeholder. Images printed by the script remain Pi-owned.
-- Expansion applies to the Code Mode call, not independently to each child.
-- Expanded views format JavaScript only for the newest 256 Code Mode calls, including saved calls. Older calls show the JavaScript as written. Formatting is display-only.
+`Ctrl+O`, Pi's expand key by default, opens the whole call:
 
-The accepted prototype is now a first-class package. Visual hierarchy and repeated-input feedback remain to be addressed. Persistence, payload-byte budgets and additional interaction behavior are separate decisions.
+- **The script, formatted:** laid out for display only, once the script succeeds. A failed script or invalid JavaScript stays as written.
+- **Every nested call:** taken from Pi's own nested execution events, never guessed from the output. Reads get source colors and line numbers; edits show the diff Pi reports, and writes show one when a renderer such as Kendex supplies it; never a diff read from disk.
+- **Other extensions' tools:** nested calls of tools whose extensions share their renderers draw like direct calls while the session is live.
+- **The script's output, apart:** complete JSON is indented and colored, also when the script printed several `text()` items.
+
+---
+
+## Nested Bash, drawn by Pretty Bash
+
+- **The same highlighter:** nested Bash commands use [Pretty Bash](https://github.com/giladbarnea/pi-pretty-bash)'s tree-sitter highlighter, pinned to an exact Pretty Bash release. No separate install, and labeled heredocs get their language's colors.
+- **Laid out on success:** in an expanded script that succeeded, each command that succeeded is formatted with `shfmt` and captioned `Bash preview`. A non-zero exit stays as written.
+- **Honest status:** `✓`, or `✗ exit 1`, `✗ timeout` or `✗ aborted` for a call that failed. JSON and JSON Lines output gets JSON colors.
+- **And back:** with Pretty Bash installed, closed `'JS'` heredocs in direct Bash calls are formatted by this package's JavaScript formatter.
+
+---
+
+## Under the hood
+
+- **Renderer only:** it wraps Code Mode's renderer with `registerToolRenderer()`. Apart from the one guideline line, tool definitions, execution and results sent to the model are untouched.
+- **Terminal-safe:** escape codes and control characters from sources and output are stripped before its own colors apply.
+- **Newest 256:** expanded scripts are formatted only for the newest 256 Code Mode calls in the chat, saved ones included; older ones show the JavaScript as written. Pretty Bash's `'JS'` heredocs get the same cutoff, among the newest 256 Bash calls.
+- **Live captures:** nested results are kept in memory for the latest 32 scripts, up to 256 nested calls each, and cleared on reload, session change or tree navigation. Pi doesn't save nested output, so older scripts expand to Pi's saved call summaries and the script's output.
+- **Cutoffs:** formatting skips source over 16 KiB; JSON colors stop at 200 KiB.
+- **Limits:** nested images show a placeholder, and expanding applies to the whole call, not to one nested call.
+
+### Works well with
+
+- [`@giladbarnea/pi-pretty-bash`](https://github.com/giladbarnea/pi-pretty-bash): lends the highlighter for nested Bash, and borrows the JavaScript formatter for `'JS'` heredocs.
+- [`@giladbarnea/side`](https://github.com/giladbarnea/pi-side-chat): a live side chat draws its Code Mode rows with this renderer.
+
+---
 
 ## Development
 
@@ -54,16 +95,4 @@ npm ci --ignore-scripts
 npm run check
 ```
 
-Tests require Bun. Unit/rendering fixtures are self-contained. The suite exercises actual SDK execution, structured child results, partial output, cancellation, expansion, padding and intent comments.
-
-To test reload and resume in real Pi, run `uv run -p python3 tests/saved-history.py regular` and repeat with `fullscreen`. This uses a private tmux server and an offline fixture provider.
-
-- `index.ts`: registers the guideline, capture invalidation and Code Mode renderer.
-- `src/capture.ts`: observes nested execution events.
-- `src/render.ts`: owns the Code Mode display.
-- `src/intent.ts`: reads the opening comment.
-- `src/renderers/`: child and layout helpers.
-
-## License
-
-MIT.
+`check` runs the Bun tests, which drive real Code Mode execution through Pi's SDK, and the type check. For reload and resume in a real Pi, run `uv run -p python3 tests/saved-history.py regular`, then `fullscreen`: a private tmux server and an offline fixture provider.
