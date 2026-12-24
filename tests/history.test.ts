@@ -79,7 +79,7 @@ async function session(): Promise<Session> {
 function caption(component: ToolExecutionComponent): "preview" | "original" {
   const rows = stripVTControlCharacters(component.render(WIDTH).join("\n"));
   assert.match(rows, /┌─ JavaScript/, "an expanded Code Mode call must show its JavaScript");
-  return rows.includes("JavaScript preview") ? "preview" : "original";
+  return rows.includes("JavaScript formatted") ? "preview" : "original";
 }
 
 const captions = (components: ToolExecutionComponent[]): string[] => components.map(caption);

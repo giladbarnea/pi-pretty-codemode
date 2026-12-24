@@ -24,7 +24,7 @@ JSON_ROW = '"savedResult": 42,'
 BLOCKED = "Fixture policy blocked Code Mode"
 # What an old row shows of its nested calls. Pi's record has their arguments but not their results.
 SAVED_LOOKS = (
-    "Bash preview", "printf -- -result", "output not saved",
+    "Bash formatted", "printf -- -result", "output not saved",
     "✓ Write tax.ts", "1 │ export const TAX = 0.18;", '2 │ export const NAME = "vat";',
     "✓ Read tax.ts", "result not saved",
     "✓ Edit tax.ts", "-  TAX = 0.18", "+  TAX = 0.17",
@@ -92,7 +92,7 @@ def reproduce(mode: str, evidence: Path | None) -> None:
             start("fixture", "Run the saved Code Mode fixture.")
             wait_for(MARKER)
             tmux("send-keys", "-t", "fixture", "C-o")
-            live = capture("live", "JavaScript preview", JSON_ROW, "Bash preview", "child-result", BLOCKED)
+            live = capture("live", "JavaScript formatted", JSON_ROW, "Bash formatted", "child-result", BLOCKED)
             saved_session, = sessions.glob("*.jsonl")
             original_bytes = saved_session.read_bytes()
             messages = [json.loads(line).get("message", {}) for line in original_bytes.splitlines()]
@@ -136,7 +136,7 @@ def reproduce(mode: str, evidence: Path | None) -> None:
         assert "src/capture.ts:" not in live, "capturing the pre-execution failure must not throw"
         failures: list[str] = []
         for label, screen in (("pushed-out", pushed_out), ("reload", reloaded), ("resume", resumed), ("clone", cloned), ("fork", forked)):
-            markers = ("JavaScript preview", PREVIEW, "Script output", JSON_ROW, '"nested": true', BLOCKED, *SAVED_LOOKS)
+            markers = ("JavaScript formatted", PREVIEW, "Script output", JSON_ROW, '"nested": true', BLOCKED, *SAVED_LOOKS)
             missing = [marker for marker in markers if marker not in screen]
             if missing:
                 failures.append(f"{label} lost {missing!r}")

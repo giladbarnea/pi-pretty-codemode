@@ -66,7 +66,7 @@ Collapsed, the call is two lines:
 ## Nested Bash, drawn by Pretty Bash
 
 - **The same highlighter:** nested Bash commands use [Pretty Bash](https://github.com/giladbarnea/pi-pretty-bash)'s tree-sitter highlighter, pinned to an exact Pretty Bash release. No separate install, and labeled heredocs get their language's colors.
-- **Laid out on success:** in an expanded script that succeeded, each command that succeeded is formatted with `shfmt`, and captioned `Bash preview` if that changed it. A non-zero exit stays as written.
+- **Laid out on success:** in an expanded script that succeeded, each command that succeeded is formatted with `shfmt`, and captioned `Bash formatted` if that changed it. A non-zero exit stays as written.
 - **Honest status:** `✓`, or `✗ exit 1`, `✗ timeout` or `✗ aborted` for a call that failed. JSON and JSON Lines output gets JSON colors.
 - **And back:** with Pretty Bash installed, closed `'JS'` heredocs in direct Bash calls are formatted by this package's JavaScript formatter.
 

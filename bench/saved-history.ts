@@ -1,4 +1,5 @@
 // Measure a reload of expanded history, a resize and steady-state invalidation. Every script made four nested calls. From the repository root: bun bench/saved-history.ts
+import { stripVTControlCharacters } from "node:util";
 import { VERSION, createEventBus, initTheme, ToolExecutionComponent, type ExtensionAPI, type ToolRenderers } from "@earendil-works/pi-coding-agent";
 import type { TUI } from "@earendil-works/pi-tui";
 import prettyCodemode from "../index.ts";
@@ -66,7 +67,7 @@ for (const calls of [300, 2048]) {
   }
   const collapsedMs = performance.now() - beforeCollapsed;
   rows.push({ calls, "reload ms": +reloadMs.toFixed(1), "resize ms": +resizeMs.toFixed(1), "collapsed redraw ms": +collapsedMs.toFixed(1), "redraw ms (median)": +durations[Math.floor(frames / 2)].toFixed(1),
-    "previews": first.filter(row => row.includes("JavaScript preview")).length, "script boxes": first.filter(row => row.includes("Script output")).length });
+    "previews": first.filter(row => stripVTControlCharacters(row).includes("JavaScript formatted")).length, "script boxes": first.filter(row => row.includes("Script output")).length });
 }
 console.log(`Pi ${VERSION}, Bun ${Bun.version}`);
 console.table(rows);
