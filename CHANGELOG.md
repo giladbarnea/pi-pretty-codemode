@@ -2,7 +2,7 @@
 
 <!-- Pi shows new entries after an update: what's new for the user (improvements, fixes, breaking changes), in one to three short lines. Add yours at the top, under "## Unreleased"; the release writes the version number. -->
 
-## Unreleased
+## 0.2.10
 
 - The captions on formatted code say `formatted` instead of `preview`, in a quieter color.
 
