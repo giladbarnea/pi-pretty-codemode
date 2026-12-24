@@ -129,7 +129,7 @@ export function renderBash(call: CapturedCall, theme: Theme, expanded: boolean, 
     : jsonLines ?? parsed.body.split("\n").map(line => theme.fg("toolOutput", line)).join("\n");
   return new Lines(width => {
     const header = commandRows(command, width, theme, running, command.source !== raw);
-    if (!parsed.body.trim()) return [...header, `${caption}${theme.fg("muted", running ? " · waiting for output" : " · no output")}`];
+    if (!parsed.body.trim()) return [...header, `${caption}${theme.fg("muted", running ? " · waiting for output" : call.result || call.status !== "ok" ? " · no output" : " · output not saved")}`];
     const innerWidth = Math.max(1, width - 4);
     const { skippedCount, visualLines } = truncateToVisualLines(styled, expanded ? Infinity : 10, innerWidth);
     const hint = skippedCount ? wrapTextWithAnsi(`${theme.fg("muted", `… ${skippedCount} earlier lines · `)}${keyHint("app.tools.expand", "to expand")}`, innerWidth) : [];

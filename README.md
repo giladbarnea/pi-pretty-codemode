@@ -66,7 +66,7 @@ Collapsed, the call is two lines:
 ## Nested Bash, drawn by Pretty Bash
 
 - **The same highlighter:** nested Bash commands use [Pretty Bash](https://github.com/giladbarnea/pi-pretty-bash)'s tree-sitter highlighter, pinned to an exact Pretty Bash release. No separate install, and labeled heredocs get their language's colors.
-- **Laid out on success:** in an expanded script that succeeded, each command that succeeded is formatted with `shfmt` and captioned `Bash preview`. A non-zero exit stays as written.
+- **Laid out on success:** in an expanded script that succeeded, each command that succeeded is formatted with `shfmt`, and captioned `Bash preview` if that changed it. A non-zero exit stays as written.
 - **Honest status:** `✓`, or `✗ exit 1`, `✗ timeout` or `✗ aborted` for a call that failed. JSON and JSON Lines output gets JSON colors.
 - **And back:** with Pretty Bash installed, closed `'JS'` heredocs in direct Bash calls are formatted by this package's JavaScript formatter.
 
@@ -76,8 +76,8 @@ Collapsed, the call is two lines:
 
 - **Renderer only:** it wraps Code Mode's renderer with `registerToolRenderer()`. Apart from the one guideline line, tool definitions, execution and results sent to the model are untouched.
 - **Terminal-safe:** escape codes and control characters from sources and output are stripped before its own colors apply.
-- **Newest 256:** expanded scripts are formatted only for the newest 256 Code Mode calls in the chat, saved ones included; older ones show the JavaScript as written. Pretty Bash's `'JS'` heredocs get the same cutoff, among the newest 256 Bash calls.
-- **Live captures:** nested results are kept in memory for the latest 32 scripts, up to 256 nested calls each, and cleared on reload, session change or tree navigation. Pi doesn't save nested output, so older scripts expand to Pi's saved call summaries and the script's output.
+- **Newest 256:** expanded scripts are formatted only for the newest 256 Code Mode calls in the chat, saved ones included; older ones show the JavaScript as written. Saved `'JS'` heredocs in Pretty Bash get the same cutoff, among the newest 256 Bash calls.
+- **Live captures:** nested results are kept in memory for the latest 32 scripts, up to 256 nested calls each, and cleared on reload, session change or tree navigation. Pi doesn't save nested results, so older scripts among the newest 256 keep the look of Read, Edit, Write, Bash and [Simple Team](https://github.com/giladbarnea/pi-simple-team)'s Team Send without the result. Every other call is one line.
 - **Cutoffs:** formatting skips source over 16 KiB; JSON colors stop at 200 KiB.
 - **Limits:** nested images show a placeholder, and expanding applies to the whole call, not to one nested call.
 

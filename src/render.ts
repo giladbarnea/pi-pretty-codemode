@@ -8,6 +8,7 @@ import { intentFromCode } from "./intent.ts";
 import { box, displayText, KeptLines, Lines, styledOutput, textOutput, type RowMemo } from "./renderers/layout.ts";
 import { javascriptPreview } from "./renderers/code-preview.ts";
 import { jsonPreview, memoizedPreview } from "./renderers/preview.ts";
+import { savedCall } from "./saved.ts";
 
 const SCRIPT_HEADER = /^Script (completed|failed)\nWall time [\d.]+ seconds\nOutput:\n$/;
 const SCRIPT_ERROR = "Script error:\n";
@@ -124,6 +125,9 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
       return padded(component, context.outputPad);
     }
     const completed = options.expanded && !options.isPartial && !context.isError;
+    const newest = options.expanded && !options.isPartial && previews.includes(context.toolCallId, state, context.invalidate);
+    // Looked up again on every draw: a live row's record arrives after its result, and is needed once its capture is released.
+    const nestedRecord = () => newest ? previews.recorded(context.toolCallId) : undefined;
     const fullOutputPath = details?.fullOutputPath;
     // A displayed core child must still survive a resize while the old transcript is being torn down.
     let displayedCoreCalls: readonly CapturedCall[] = [];
@@ -144,12 +148,37 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
         }
       } else {
         // Reuse Pi's saved summaries and image indicators, but not its script output or timer.
-        const savedCalls = (details?.calls ?? []).map(call => ({
-          ...call, name: displayText(call.name), args: displayText(call.args), error: call.error && displayText(call.error),
-        }));
-        const summaries = original.renderResult?.({ content: result.content.filter(block => block.type === "image"), details: { calls: savedCalls } },
-          options, theme, { ...context, durationMs: undefined, state: {}, lastComponent: undefined });
-        if (summaries) rows.push(...summaries.render(width));
+        const summarize = (summarized: CodemodeToolDetails["calls"], content: typeof result.content): void => {
+          const summaries = original.renderResult?.({ content, details: { calls: summarized.map(call => ({
+            ...call, name: displayText(call.name), args: displayText(call.args), error: call.error && displayText(call.error),
+          })) } }, options, theme, { ...context, durationMs: undefined, state: {}, lastComponent: undefined });
+          if (summaries) rows.push(...summaries.render(width));
+        };
+        const recorded = nestedRecord();
+        const records = new Map(recorded?.calls.map(record => [record.id, record]));
+        const commands = recorded && commandMemo(state.commands ??= new Map(), theme, highlightBash, completed);
+        const drawn = (id: string): readonly string[] | undefined => {
+          const record = records.get(id);
+          const call = record && savedCall(record, context.toolCallId);
+          if (!call || !commands) return undefined;
+          if (DESIGNED_HERE.has(call.toolName)) return ["", ...renderChild(call, theme, true, commands).render(width)];
+          const renderers = lookupRenderers(call.toolName);
+          // The rows are kept with the drawn result, so the owner's component is not.
+          return renderers && ownedLines({ ...call, result: call.result ?? { content: [], details: undefined } }, renderers, true,
+            { rows: new Map(), colors: theme.colors, now: Date.now(), invalidate: context.invalidate, cwd: context.cwd }, width);
+        };
+        let summarized: CodemodeToolDetails["calls"] = [];
+        for (const call of calls as CodemodeToolDetails["calls"]) {
+          const lines = drawn(call.id);
+          if (!lines) {
+            summarized.push(call);
+            continue;
+          }
+          if (summarized.length) summarize(summarized, []);
+          summarized = [];
+          rows.push(...lines);
+        }
+        summarize(summarized, result.content.filter(block => block.type === "image"));
       }
       const [first, ...rest] = result.content;
       const content = first?.type === "text" && SCRIPT_HEADER.test(first.text) ? rest : result.content;
@@ -178,7 +207,7 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
     });
     if (run) return padded(draw, context.outputPad);
     const colors = displayColors(theme) + SAVED_RESULT_COLORS.map(color => theme.fg(color, "")).join("");
-    const keys = [result.content, details, colors, options.expanded, options.isPartial, context.isError, context.durationMs, context.showImages, getCapabilities().images];
+    const keys = [result.content, details, nestedRecord(), theme.colors, colors, options.expanded, options.isPartial, context.isError, context.durationMs, context.showImages, getCapabilities().images];
     return padded(new KeptLines(state.savedResultRows ??= {}, keys, width => draw.render(width)), context.outputPad);
   },
 });
