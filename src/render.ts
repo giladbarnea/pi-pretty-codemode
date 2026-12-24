@@ -73,13 +73,13 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
       && previews.includes(context.toolCallId, state, context.invalidate)
       ? (state.javascript ??= memoizedPreview(displayedJavascript))(source)
       : code;
-    const caption = formatted === code ? "JavaScript" : "JavaScript preview";
+    const caption = `${theme.fg("muted", "JavaScript")}${formatted === code ? "" : ` ${theme.fg("dim", "formatted")}`}`;
     const sourceBox = (highlighted: readonly string[]): Component => padded(new Lines(width => {
       const rows = highlighted.flatMap(line => wrapTextWithAnsi(line || " ", Math.max(1, width - 4)));
       const shown = context.expanded ? rows : rows.slice(0, 8);
       const remaining = rows.length - shown.length;
       const hint = remaining ? wrapTextWithAnsi(theme.fg("muted", `… ${remaining} more source rows · expand to view`), Math.max(1, width - 4)) : [];
-      return [theme.fg("toolTitle", theme.bold("Code Mode")), ...box([...shown, ...hint], width, theme, theme.fg("muted", caption))];
+      return [theme.fg("toolTitle", theme.bold("Code Mode")), ...box([...shown, ...hint], width, theme, caption)];
     }), context.outputPad);
     if (formatted === code) return sourceBox(highlightCode(formatted, "javascript"));
     // Pi redraws every past call on each invalidation; a finished preview only changes with colors, padding or width.

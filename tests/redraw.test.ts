@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from "node:util";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,7 +27,7 @@ test("redrawing a long session does not re-highlight the nested Bash of past Cod
 test("redrawing a long session does not re-highlight the JavaScript previews of past Code Mode calls", async () => {
   const { frame } = await mountSession(PAST_CALLS);
   const first = frame();
-  assert.ok(first.some(row => row.includes("JavaScript preview")), "The fixture must show expanded JavaScript previews");
+  assert.ok(first.some(row => stripVTControlCharacters(row).includes("JavaScript formatted")), "The fixture must show expanded JavaScript previews");
   takeWork();
   frame();
   const redraw = takeWork();
@@ -65,6 +66,20 @@ test("a theme change that moves only one syntax color recolors redrawn nested Ba
   const fresh = (await mountSession(2, { themeName: null })).frame();
   assert.notDeepEqual(fresh, darkRedraw, "The fixture theme must draw differently from dark");
   assert.deepEqual(redraw, fresh, "After a change of one syntax color, a redraw must use it");
+  initTheme("dark", false);
+});
+
+test("a theme change that moves only the dim color recolors the caption of a formatted script", async () => {
+  const dark = JSON.parse(readFileSync(new URL("dark.json", themeModule), "utf8"));
+  const path = join(mkdtempSync(join(tmpdir(), "codemode-theme-")), "dim-only.json");
+  writeFileSync(path, JSON.stringify({ ...dark, name: "dim-only", colors: { ...dark.colors, dim: "#010203" } }));
+  const session = await mountSession(1, { commands: [] });
+  const darkRedraw = session.frame();
+  setThemeInstance(loadThemeFromPath(path));
+  const redraw = session.frame();
+  const fresh = (await mountSession(1, { themeName: null, commands: [] })).frame();
+  assert.notDeepEqual(fresh, darkRedraw, "The dim color must change the caption");
+  assert.deepEqual(redraw, fresh, "After a change of the dim color, a redraw must use it");
   initTheme("dark", false);
 });
 

@@ -93,7 +93,7 @@ test("completed expanded Bash previews split statements but not quoted jq separa
   assert.match(collapsed.map(stripVTControlCharacters).join("\n"), /printf 'one'; jq/);
   component.setExpanded(true);
   const output = plain(component, 120);
-  assert.match(output, /Bash preview[\s\S]*1 printf 'one'[^\n]*\n[^\n]*2 jq -r '\.\[\] \| join\(";"\)' input\.json[^\n]*\n[^\n]*3 printf 'two'/);
+  assert.match(output, /Bash formatted[\s\S]*1 printf 'one'[^\n]*\n[^\n]*2 jq -r '\.\[\] \| join\(";"\)' input\.json[^\n]*\n[^\n]*3 printf 'two'/);
   assert.equal(JSON.stringify(run), original, "preview must preserve the captured Bash argument and result bytes");
   component.setExpanded(false);
   assert.deepEqual(component.render(120), collapsed);
@@ -389,7 +389,7 @@ test("completed expanded JavaScript is labeled as a preview but not written back
   assert.match(collapsed.map(stripVTControlCharacters).join("\n"), /const answer=\{value:42\};text\(answer\);/);
   component.setExpanded(true);
   const rendered = plain(component);
-  assert.match(rendered, /JavaScript preview[\s\S]*const answer = \{ value: 42 \};[^\n]*\n[^\n]*text\(answer\);/);
+  assert.match(rendered, /JavaScript formatted[\s\S]*const answer = \{ value: 42 \};[^\n]*\n[^\n]*text\(answer\);/);
   assert.deepEqual(args, { code });
   component.setExpanded(false);
   assert.deepEqual(component.render(100), collapsed);
@@ -412,6 +412,17 @@ test("expanded Script output indents complete JSON without changing any token", 
   assert.deepEqual(component.render(100), collapsed, "expanding must not alter the collapsed view");
 });
 
+test("the captions on formatted code say so in dim, after an unchanged name", () => {
+  const run = { calls: [{ ...calls[3], args: { command: "echo one; echo two" } }], incomplete: false };
+  const component = view(run, fixture.root);
+  component.updateArgs({ code: "const answer={value:42};text(answer);" });
+  const rows = component.render(100).join("\n");
+  const word = theme.fg("dim", "formatted");
+  assert.ok(rows.includes(`${theme.fg("muted", "JavaScript")} ${word}`), JSON.stringify(rows));
+  assert.ok(rows.includes(`${theme.bold("Bash")} ${word}`), JSON.stringify(rows));
+  assert.doesNotMatch(stripVTControlCharacters(rows), /preview/);
+});
+
 test("pending, failed and unsupported inputs retain their ordinary expanded displays", () => {
   const raw = '{"not":"formatted","id":1}';
   const command = "echo one; echo two";
@@ -424,7 +435,7 @@ test("pending, failed and unsupported inputs retain their ordinary expanded disp
     component.updateArgs({ code });
     component.updateResult(initial, isPartial);
     const rows = plain(component);
-    assert.doesNotMatch(rows, /JavaScript preview|Bash preview/);
+    assert.doesNotMatch(rows, /JavaScript formatted|Bash formatted/);
     for (const text of [raw, command, code]) assert.ok(rows.includes(text), `expected original ${text}`);
   }
 
@@ -436,7 +447,7 @@ test("pending, failed and unsupported inputs retain their ordinary expanded disp
   });
   malformed.updateArgs({ code: broken });
   const rows = plain(malformed);
-  assert.doesNotMatch(rows, /JavaScript preview|Bash preview/);
+  assert.doesNotMatch(rows, /JavaScript formatted|Bash formatted/);
   for (const text of [broken, shell, invalidJson]) assert.ok(rows.includes(text), `expected malformed source ${text}`);
 });
 
@@ -519,7 +530,7 @@ test("missing capture keeps saved nested summaries, not unsaved child output", (
   assert.match(output, /Nested tools · 2 calls · 1 failed[\s\S]*✓ read \{"path":"fixture.ts"\} 4ms/);
   assert.match(output, /✗ bash \{"command":"printf too long\.\.\. 17ms \$0\.0050\s+failed\s+with details/);
   assert.match(output, /Script output[\s\S]*"originalLines": 2,[\s\S]*"exitCode": 0/);
-  assert.doesNotMatch(output, /Bash preview|export const value = 42;|· no output/);
+  assert.doesNotMatch(output, /Bash formatted|export const value = 42;|· no output/);
   assert.ok(!rows.includes("\x1b[2J"), "saved summary text must not carry terminal instructions");
   assert.equal(JSON.stringify(result), snapshot, "saved arguments and results must not be rewritten");
 });

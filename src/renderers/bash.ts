@@ -13,7 +13,7 @@ import { memoizedPreview } from "./preview.ts";
 const DISPLAY_COLORS = [
   "syntaxFunction", "syntaxKeyword", "syntaxType", "syntaxString", "syntaxVariable", "syntaxOperator",
   "syntaxComment", "syntaxNumber", "syntaxPunctuation", "text", "muted", "mdCodeBlock", "toolDiffAdded", "toolDiffRemoved",
-  "borderMuted", "toolTitle",
+  "borderMuted", "toolTitle", "dim",
 ] as const;
 // Pi registers its eager grammars at startup and all the others in one later step (loadAllHighlightLanguages),
 // so whether one deferred grammar, diff, colors this probe tells which grammar set highlighted the code.
@@ -71,7 +71,7 @@ function styledJsonLines(entry: CommandEntry, body: string, colors: string): str
  */
 function commandRows(command: PreparedCommand, width: number, theme: Theme, running: boolean, preview: boolean): string[] {
   const { sourceLines } = command;
-  const prefix = `${theme.fg(running ? "warning" : "accent", "● ")}${theme.bold(preview ? "Bash preview " : "Bash ")}`;
+  const prefix = `${theme.fg(running ? "warning" : "accent", "● ")}${theme.bold("Bash")} ${preview ? `${theme.fg("dim", "formatted")} ` : ""}`;
   const header = `${prefix}${command.firstLineColored}`;
   if (sourceLines.length === 1 && visibleWidth(header) <= width) return [header];
   const numberWidth = sourceLines.length > 1 ? Math.max(2, String(sourceLines.length).length) : 0;
