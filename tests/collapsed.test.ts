@@ -158,12 +158,13 @@ test("the bullet follows one live row from running to its outcome", () => {
   assert.ok(view.render(160)[1].includes(theme.fg("accent", "● ")));
 });
 
-test("at phone width every row fits and the error line survives the intent", () => {
+test("at phone width the whole intent wraps under the label, and the summary stays one clipped line", () => {
   for (const [name, state] of Object.entries(STATES)) {
     const rows = component(state).render(46);
     assert.ok(rows.every(row => visibleWidth(row) <= 46), `${name} overflowed 46 columns`);
-    assert.equal(rows.length, 3, `${name} must clip, not wrap`);
-    assert.ok(plainRows(rows)[2].startsWith(`   ${state.summary.slice(0, 20)}`), `${name}: ${plainRows(rows)[2]}`);
+    assert.deepEqual(plainRows(rows).slice(0, 3), ["", " ● Code Mode message the reviewer and read", "   the brief"], `${name} must show the whole intent`);
+    assert.equal(rows.length, 4, `${name} must keep one summary line`);
+    assert.ok(plainRows(rows)[3].startsWith(`   ${state.summary.slice(0, 20)}`), `${name}: ${plainRows(rows)[3]}`);
   }
 });
 

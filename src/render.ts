@@ -65,8 +65,8 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
     const intent = intentFromCode(code, context.argsComplete);
     if (!context.expanded && intent) {
       const bullet = theme.fg(context.isPartial ? "warning" : context.isError ? "error" : "accent", "● ");
-      const header = `${bullet}${theme.fg("text", theme.bold("Code Mode"))} ${theme.fg("accent", intent)}`;
-      return padded(new Lines(() => [header]), context.outputPad);
+      const header = `${theme.fg("text", theme.bold("Code Mode"))} ${theme.fg("accent", intent)}`;
+      return padded(new Lines(width => wrapTextWithAnsi(header, Math.max(1, width - 2)).map((row, index) => `${index ? "  " : bullet}${row}`)), context.outputPad);
     }
     // A saved result has complete arguments even though Pi only sets argsComplete on live rows.
     const formatted = typeof source === "string" && context.expanded && !context.isPartial && !context.isError
@@ -108,7 +108,7 @@ export const createCodemodeRenderers: CreateCodemodeRenderers = (getRun, origina
         ? startedAt === undefined ? "running" : `running ${Math.round((Date.now() - startedAt) / 1000)}s`
         : context.durationMs === undefined ? "done" : `took ${(context.durationMs / 1000).toFixed(1)}s`;
       const dot = theme.fg("dim", " · ");
-      // A failed script's error leads the summary line, so it survives narrow widths where the intent fills the header.
+      // A failed script's error leads the summary line, so it survives narrow widths where that line is clipped.
       const summary = [
         ...context.isError ? [theme.fg("error", (state.errorLine ??= memoizedPreview(scriptErrorLine))(textOutput(result)))] : [],
         theme.fg("muted", `${calls.length} tool calls`),
